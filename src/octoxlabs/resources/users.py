@@ -94,9 +94,13 @@ class UsersResource(ModelResource[User]):
         role: Role | None = None,
         group_ids: Sequence[int] | None = None,
     ) -> User:
-        """Change a user. Only the arguments given are changed."""
+        """Change a user. Only the arguments given are changed.
+
+        An API token cannot change the username or email a user signs in with, nor deactivate its own user: the
+        server answers :class:`~octoxlabs.PermissionDeniedError` with ``code`` set to ``"session_only"``.
+        """
         if username is None:
-            # The server cannot validate an update that leaves the username out, so send the current one.
+            # Older servers cannot validate an update that leaves the username out, so send the current one.
             username = self.get(user_id).username
         return self._update(
             user_id,
@@ -112,6 +116,7 @@ class UsersResource(ModelResource[User]):
         )
 
     def delete(self, user_id: int) -> None:
+        """Delete a user. An API token cannot delete its own user (``session_only``)."""
         self._delete(user_id)
 
 
