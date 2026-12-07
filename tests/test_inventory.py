@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from itertools import islice
+from typing import Any
+
+import pytest
+import responses
+from responses import matchers
+
+from octoxlabs import InvalidResponseError, OctoxLabs, ScrollExpiredError
+from octoxlabs.models import FieldInfo, Inventory
+from tests.conftest import BASE_URL
+
+DEVICES_URL = f"{BASE_URL}/devices/devices"
+
+
+def body(**fields: Any) -> list[Callable[..., Any]]:
+    """Match a search request body: the defaults the SDK always sends, overridden by ``fields``."""
+    expected = {"query": "", "fields": None, "ordering": [], "index_id": None} | fields
+    return [matchers.json_params_matcher(expected)]
+
+
+def test_every_inventory_is_reachable_by_attribute_and_name(client: OctoxLabs) -> None:
+    resources = list(client.inventory)
+
+    assert [resource.inventory for resource in resources] == list(Inventory)
+    assert client.inventory["device"] is client.inventory.devices
+    assert client.inventory[Inventory.DATA] is client.inventory.data
+    assert repr(client.inventory.policies) == "<InventoryResource policy>"
+    with pytest.raises(KeyError, match="printers"):
+        client.inventory["printers"]
+
+
+def test_search_sends_query_fields_ordering_and_paging(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(
+        DEVICES_URL,
+        json={"count": 82, "results": [{"Hostname": "a"}, {"Hostname": "b"}]},
+        match=body(
+            query="OS.Type = linux",
+            fields=["Hostname", "OS.Type"],
+            ordering=[{"field": "Hostname", "order": "desc"}, {"field": "OS.Type", "order": "asc"}],
+            index_id=157,
+            page=3,
+            size=2,
+        ),
+    )
+
+    result = client.inventory.devices.search(
+        "OS.Type = linux",
+        fields=["Hostname", "OS.Type"],
+        ordering=["-Hostname", "OS.Type"],
+        page=3,
+        size=2,
+        discovery_id=157,
+    )
+
+    assert (result.count, result.page, result.size) == (82, 3, 2)
+    assert result.items == [{"Hostname": "a"}, {"Hostname": "b"}]
+
+
+def test_search_rejects_results_that_are_not_a_list(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(DEVICES_URL, json={"count": 1})
+
+    with pytest.raises(InvalidResponseError, match="returned no results"):
+        client.inventory.devices.search()
+
+
+def test_search_checks_size(client: OctoxLabs) -> None:
+    with pytest.raises(ValueError, match="size must be between 1 and 500"):
+        client.inventory.devices.search(size=1000)
+
+
+def test_count_fetches_no_records(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(f"{BASE_URL}/avm/vulnerabilities", json={"count": 12, "results": []}, match=body(query="*", size=0))
+
+    assert client.inventory.vulnerabilities.count("*") == 12
+
+
+def test_scroll_continues_with_the_scroll_id_until_results_run_out(
+    api: responses.RequestsMock, client: OctoxLabs
+) -> None:
+    first = {"query": "*", "size": 2, "scrollable": True}
+    api.post(DEVICES_URL, json={"count": 3, "scroll_id": "s1", "results": [{"n": 1}, {"n": 2}]}, match=body(**first))
+    api.post(
+        DEVICES_URL, json={"count": 3, "scroll_id": "s2", "results": [{"n": 3}]}, match=body(**first, scroll_id="s1")
+    )
+    api.post(DEVICES_URL, json={"count": 3, "scroll_id": "s3", "results": []}, match=body(**first, scroll_id="s2"))
+
+    assert [record["n"] for record in client.inventory.devices.scroll("*", batch_size=2)] == [1, 2, 3]
+
+
+def test_scroll_is_lazy(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(DEVICES_URL, json={"count": 9, "scroll_id": "s1", "results": [{"n": 1}, {"n": 2}]})
+
+    assert len(list(islice(client.inventory.devices.scroll(batch_size=2), 2))) == 2
+
+
+def test_scroll_stops_without_a_scroll_id(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(DEVICES_URL, json={"count": 1, "results": [{"n": 1}]})
+
+    assert list(client.inventory.devices.scroll()) == [{"n": 1}]
+
+
+def test_expired_scroll_raises_scroll_expired(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(DEVICES_URL, json={"count": 9, "scroll_id": "s1", "results": [{"n": 1}]})
+    api.post(DEVICES_URL, status=400, json={"count": 0, "results": [], "errors": "search_context_missing_exception"})
+
+    records = client.inventory.devices.scroll()
+    assert next(records) == {"n": 1}
+    with pytest.raises(ScrollExpiredError, match="search_context_missing_exception"):
+        next(records)
+
+
+def test_get_posts_to_the_quoted_record_id(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(
+        f"{BASE_URL}/certificates/certificates/CN%3Dexample%2Fca",
+        json={"Name": "CN=example/ca"},
+        match=[matchers.json_params_matcher({"fields": ["Name"], "index_id": 3})],
+    )
+    api.post(f"{DEVICES_URL}/host-1", json={"Hostname": "host-1"}, match=[matchers.json_params_matcher({})])
+
+    assert client.inventory.certificates.get("CN=example/ca", fields=["Name"], discovery_id=3) == {
+        "Name": "CN=example/ca"
+    }
+    assert client.inventory.devices.get("host-1") == {"Hostname": "host-1"}
+
+
+@pytest.mark.parametrize(("inventory", "key"), [(Inventory.DEVICE, "field_map"), (Inventory.AI, "ai_field_map")])
+def test_fields_reads_the_inventory_field_map(
+    api: responses.RequestsMock, client: OctoxLabs, inventory: Inventory, key: str
+) -> None:
+    api.get(
+        f"{BASE_URL}/configurations/discovery",
+        json={key: {"Hostname": {"value_type": "text", "has_keyword": True}, "broken": None}},
+    )
+
+    assert client.inventory[inventory].fields() == {
+        "Hostname": FieldInfo(name="Hostname", value_type="text", has_keyword=True)
+    }
+
+
+def test_fields_reports_a_missing_field_map(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(f"{BASE_URL}/configurations/discovery", json={"field_map": {}})
+
+    with pytest.raises(InvalidResponseError, match="returned no user_field_map"):
+        client.inventory.users.fields()

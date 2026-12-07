@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+Version 1.0 is a rewrite. See [Upgrading from 0.x](README.md#upgrading-from-0x) in the README.
+
+### Added
+
+- `OctoxLabs.from_env()` reads `OCTOXLABS_URL`, `OCTOXLABS_TOKEN` and `OCTOXLABS_VERIFY_SSL`.
+- Resources grouped under the client: `inventory`, `adapters`, `connections`, `discoveries`, `queries`,
+  `dashboards`, `users`, `groups`, `permissions`, `companies` and `domains`.
+- All fourteen asset inventories, from devices to cryptographies, with `search`, `scroll`, `count`, `get` and
+  `fields`.
+- Lazy pagination: `list()` returns a `Page`, `iter()` and `scroll()` fetch as they are consumed.
+- Typed records in `octoxlabs.models`, each keeping the API's JSON in `raw`.
+- An exception hierarchy rooted at `OctoxLabsError`; HTTP errors carry the status code and the server's reason.
+- Request timeouts, retries of idempotent requests, connection pooling and a `User-Agent`.
+- Debug logging of requests on the `octoxlabs` logger.
+- Type hints throughout, and a `py.typed` marker.
+
+### Changed
+
+- The client takes the instance address (`url`) instead of an IP, and adds the API's `/api` prefix.
+- TLS certificates are verified by default; `verify` also accepts a CA bundle path.
+- The access token is obtained on the first request instead of when the client is created, and renewed before it
+  expires.
+- Failures raise exceptions instead of being returned.
+- Python 3.11 or newer is required.
+
+### Removed
+
+- Charts and connection tests: the server does not serve them to API users.
+- The SDK no longer silences `InsecureRequestWarning` for the whole process on import; it does so only when
+  verification is turned off.
+
+## [0.5.1] - 2025-04-17
+
+Last release of the 0.x interface.
+
+[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/octoxlabs/py-octoxlabs/releases/tag/v0.5.1

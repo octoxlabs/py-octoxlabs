@@ -1,27 +1,242 @@
 # Octox Labs Python SDK
-py-octoxlabs is an API client for Octox Labs Cyber Security Asset Management platform on python programming language.
 
-## Installation
-```shell
-pip install octoxlabs
-```
+[![PyPI](https://img.shields.io/pypi/v/octoxlabs)](https://pypi.org/project/octoxlabs/)
+[![Python](https://img.shields.io/pypi/pyversions/octoxlabs)](https://pypi.org/project/octoxlabs/)
+[![CI](https://github.com/octoxlabs/py-octoxlabs/actions/workflows/ci.yml/badge.svg)](https://github.com/octoxlabs/py-octoxlabs/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Getting Started
-1. Go to settings
-2. Click "Add User" button
-3. Type Username and choose User Type as "API User"
-4. Click "Create" button
-5. Click your user's Edit button
-6. Copy API Token
-
-## Quick Start
+The official Python client for the [Octox Labs](https://octoxlabs.com) Cyber Asset Attack Surface Management
+platform: search the asset inventories, and manage adapters, discoveries, saved queries and more.
 
 ```python
 from octoxlabs import OctoxLabs
 
-octo = OctoxLabs(ip="<your-octoxlabs-platform-ip>", token="<your-api-token>")
-count, assets = octo.search_devices(query="Adapters = active-directory")
+with OctoxLabs.from_env() as octox:
+    for device in octox.inventory.devices.scroll("OS.Type = windows", fields=["Hostname", "IpAddresses"]):
+        print(device["Hostname"])
 ```
 
+- Typed: every public function is annotated, and the package ships `py.typed`.
+- Errors you can act on: failures raise exceptions that carry the HTTP status and the server's reason.
+- Lazy pagination: iterate over any listing or search, and pages are fetched only as you consume them.
+
+## Installation
+
+```shell
+pip install octoxlabs
+```
+
+Python 3.11 or newer is required.
+
+## Authentication
+
+The SDK authenticates with the API token of an **API user**:
+
+1. In Octox Labs, open **Settings → Users** and click **Add User**.
+2. Choose **API User** as the user type, and create the user.
+3. Edit the user and copy its **API Token**.
+
+The API user sees what its groups allow, like any other user.
+
+## Creating a client
+
+```python
+from octoxlabs import OctoxLabs
+
+octox = OctoxLabs(url="https://octox.example.com", token="<api-token>")
+```
+
+`url` is the address of your Octox Labs instance, the same one you open in the browser. Creating a client does not
+contact the server; the first request does.
+
+Or read the settings from the environment:
+
+```python
+octox = OctoxLabs.from_env()
+```
+
+| Variable               | Required | Description                                                       |
+|------------------------|----------|-------------------------------------------------------------------|
+| `OCTOXLABS_URL`        | yes      | The address of the instance, such as `https://octox.example.com` |
+| `OCTOXLABS_TOKEN`      | yes      | The API token                                                     |
+| `OCTOXLABS_VERIFY_SSL` | no       | `false` to skip TLS certificate verification (default `true`)    |
+
+Other options of the constructor:
+
+| Option        | Default    | Description                                                                         |
+|---------------|------------|-------------------------------------------------------------------------------------|
+| `verify`      | `True`     | `False` to skip TLS verification, or the path of a CA bundle to verify against      |
+| `timeout`     | `(10, 60)` | Seconds: one number, or a `(connect, read)` pair                                    |
+| `proxy`       | none       | An HTTP(S) proxy URL. `HTTPS_PROXY` and `NO_PROXY` are honored without it           |
+| `max_retries` | `2`        | Retries of `GET` requests after a connection failure or a 502/503/504               |
+| `user_agent`  | none       | A product token, such as `my-tool/1.2`, sent ahead of the SDK's own `User-Agent`    |
+
+The client keeps a connection pool. Close it with `octox.close()`, or use the client as a context manager.
+
+## Searching the inventories
+
+Each asset inventory is a resource under `octox.inventory`:
+
+| Attribute         | Name            | Attribute        | Name           |
+|-------------------|-----------------|------------------|----------------|
+| `devices`         | `device`        | `ais`            | `ai`           |
+| `users`           | `user`          | `domains`        | `domain`       |
+| `applications`    | `application`   | `licenses`       | `license`      |
+| `vulnerabilities` | `vulnerability` | `policies`       | `policy`       |
+| `certificates`    | `certificate`   | `webapps`        | `webapp`       |
+| `services`        | `service`       | `data`           | `data`         |
+| `source_codes`    | `source_code`   | `cryptographies` | `cryptography` |
+
+Reach one by attribute, `octox.inventory.devices`, or by name, `octox.inventory["device"]`.
+
+Queries use the Octox Labs query language, the same one used in the web interface. Records are dictionaries: their
+fields depend on your adapters, and `fields()` lists them.
+
+```python
+devices = octox.inventory.devices
+
+# One page of results
+page = devices.search("OS.Type = windows", fields=["Hostname", "OS.Type"], ordering=["-Hostname"], size=50)
+print(page.count, "matches")
+for device in page:
+    print(device["Hostname"])
+
+# Every match, fetched in batches as you iterate
+for device in devices.scroll("Adapters = active-directory"):
+    ...
+
+# Only the number of matches
+devices.count("InternetFacing = true")
+
+# One record by id: the hostname for devices
+device = devices.get("dc01.example.com")
+
+# The fields of the inventory
+for name, field in devices.fields().items():
+    print(name, field.value_type)
+```
+
+Searches read the most recent completed discovery. Pass `discovery_id=` to read an earlier one.
+
+`search()` pages through at most 50,000 records of a result. Use `scroll()` to read more. A scroll expires if it is
+not continued within two minutes, which raises `ScrollExpiredError`.
+
+## Other resources
+
+| Resource            | Operations                                                         |
+|---------------------|--------------------------------------------------------------------|
+| `octox.adapters`    | `list`, `iter`, `get`, `find(slug)`                                |
+| `octox.connections` | `list`, `iter`, `get`, `create`, `delete`                          |
+| `octox.discoveries` | `list`, `iter`, `get`, `last`, `start`                             |
+| `octox.queries`     | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
+| `octox.dashboards`  | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
+| `octox.users`       | `list`, `iter`, `get`, `find(username)`, `create`, `update`, `delete` |
+| `octox.groups`      | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
+| `octox.permissions` | `list`, `iter`                                                     |
+| `octox.companies`   | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
+| `octox.domains`     | `list`, `iter`, `get`, `find(domain)`, `create`, `update`, `delete` |
+
+`users`, `groups` and `permissions` manage the platform's user accounts, not the user inventory. `companies` and
+`domains` manage tenants and are available only on the root company's address.
+
+```python
+from octoxlabs.models import DiscoveryStatus
+
+last = octox.discoveries.last()
+if last and last.status is DiscoveryStatus.DONE:
+    print(f"Discovery {last.id} finished at {last.ended_at:%Y-%m-%d %H:%M}")
+
+query = octox.queries.create(name="Windows servers", text="OS.IsWindowsServer = true", inventory="device")
+octox.queries.update(query.id, description="Servers to patch first")
+```
+
+Records are frozen dataclasses from `octoxlabs.models`. Each one also keeps the API's JSON object in `raw`.
+
+## Pagination
+
+`list()` returns a `Page` holding one page of records: `items`, `count` (the total across all pages), `page`, `size`
+and `has_next`. A `Page` can be iterated directly.
+
+`iter()` yields every record and fetches the next page only when the current one is used up:
+
+```python
+from itertools import islice
+
+first_hundred = list(islice(octox.adapters.iter(), 100))  # stops fetching after 100
+```
+
+## Errors
+
+Every exception derives from `octoxlabs.OctoxLabsError`:
+
+| Exception               | Raised when                                                                  |
+|-------------------------|------------------------------------------------------------------------------|
+| `ConfigurationError`    | The client was given unusable settings, such as a URL without `https://`     |
+| `APIConnectionError`    | The server could not be reached (DNS, TCP, TLS or proxy failure)             |
+| `APITimeoutError`       | The server did not answer in time                                            |
+| `InvalidResponseError`  | The server answered with something other than the Octox Labs API             |
+| `ScrollExpiredError`    | A scroll was not continued in time                                           |
+| `APIError`              | The API answered with an error. Subclasses: `BadRequestError` (400), `AuthenticationError` (401, or the token was refused), `PermissionDeniedError` (403), `NotFoundError` (404), `RateLimitError` (429), `ServerError` (5xx) |
+
+`APIError` carries `status_code`, `message`, `method`, `url` and the decoded error `body`:
+
+```python
+from octoxlabs import BadRequestError, NotFoundError
+
+try:
+    octox.queries.create(name="Broken", text="OS.Type = (")
+except BadRequestError as error:
+    print(error.message)  # the server's reason
+```
+
+API users cannot reach every endpoint: some are reserved for interactive users and answer
+`PermissionDeniedError`.
+
+## Logging
+
+The SDK logs each request, without credentials, on the `octoxlabs` logger at `DEBUG` level:
+
+```python
+import logging
+
+logging.basicConfig()
+logging.getLogger("octoxlabs").setLevel(logging.DEBUG)
+```
+
+## Upgrading from 0.x
+
+Version 1.0 is a rewrite with a new interface. The main changes:
+
+- The client takes the instance address instead of an IP: `OctoxLabs(url="https://octox.example.com", token=...)`.
+  The SDK no longer reads `OCTOXLABS_URL` on its own; call `OctoxLabs.from_env()` for that.
+- TLS certificates are verified by default. Pass `verify=False` to keep the 0.x behavior.
+- Operations are grouped by resource and return typed records instead of tuples.
+- Failures raise exceptions instead of returning them.
+
+| 0.x                                                    | 1.0                                                                 |
+|--------------------------------------------------------|---------------------------------------------------------------------|
+| `OctoxLabs(ip, token, https_proxy, no_verify)`         | `OctoxLabs(url, token, proxy=..., verify=...)`                      |
+| `count, adapters = octox.get_adapters()`               | `page = octox.adapters.list()`, then `page.count`, `page.items`     |
+| `octox.get_connections(adapter_id=...)`                | `octox.connections.list(adapter_id=...)`                            |
+| `octox.get_discoveries()`, `get_last_discovery()`      | `octox.discoveries.list()`, `octox.discoveries.last()`              |
+| `octox.search_devices(query, ...)`                     | `octox.inventory.devices.search(query, ...)`                        |
+| `octox.search_scroll_devices(query, scroll_id=...)`    | `octox.inventory.devices.scroll(query)`, an iterator of every match |
+| `octox.get_device_detail(hostname)`                    | `octox.inventory.devices.get(hostname)`                             |
+| `search_users`, `search_applications`, `search_avm`, … | `octox.inventory.users`, `.applications`, `.vulnerabilities`, …     |
+| `get_queries`, `get_query_by_id`, `get_query_by_name`  | `octox.queries.list()`, `.get(id)`, `.find(name)`                   |
+| `get_companies`, `get_company_by_name`, …              | `octox.companies.list()`, `.find(name)`, …                          |
+| `get_users`, `get_groups`, `get_permissions`           | `octox.users`, `octox.groups`, `octox.permissions`                  |
+| `get_dashboards`, `get_dashboard_by_id`                | `octox.dashboards.list()`, `.get(id)`                               |
+| `create_*`, `update_*`, `delete_*` returning messages  | `create`, `update`, `delete` returning the record, raising on error |
+| `discovery_id=` / `discovery=` arguments               | `discovery_id=`                                                     |
+| `NoDiscoveryError`, `NotFound`, `CantCreate`, …        | `None` results, `NotFoundError`, `APIError` subclasses              |
+
+Charts and connection tests were removed: the server does not serve them to API users.
+
 ## Contributing
-Also see; [CONTRIBUTING.md](CONTRIBUTING.md)
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)

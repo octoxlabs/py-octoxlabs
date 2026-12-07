@@ -90,7 +90,7 @@ known-first-party = ["octoxlabs"]
 python_version = "3.11"
 strict = true
 warn_unreachable = true
-files = ["src", "tests"]
+files = ["src", "tests", "examples"]
 
 [tool.pytest.ini_options]
 minversion = "9.0"

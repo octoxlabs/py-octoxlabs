@@ -85,8 +85,12 @@ def _default_user_agent() -> str:
 
 
 def _error_message(response: requests.Response, body: Any) -> str:
-    if isinstance(body, dict) and "detail" in body:
-        return str(body["detail"])
+    # DRF puts the reason in "detail": a string, or a list when a serializer raised it. Inventory searches put
+    # Elasticsearch failures in "errors".
+    for key in ("detail", "errors"):
+        if isinstance(body, dict) and body.get(key):
+            reason = body[key]
+            return "; ".join(map(str, reason)) if isinstance(reason, list) else str(reason)
     if isinstance(body, dict | list):
         return json.dumps(body, ensure_ascii=False)
     return response.reason or f"HTTP {response.status_code}"
@@ -166,9 +170,6 @@ class HTTPClient:
 
     def post(self, path: str, *, json: Any = None) -> Any:
         return self.request("POST", path, json=json)
-
-    def put(self, path: str, *, json: Any = None) -> Any:
-        return self.request("PUT", path, json=json)
 
     def patch(self, path: str, *, json: Any = None) -> Any:
         return self.request("PATCH", path, json=json)

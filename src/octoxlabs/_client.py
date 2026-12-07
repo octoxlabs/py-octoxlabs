@@ -7,6 +7,19 @@ from typing import Final, Self
 
 from octoxlabs._http import DEFAULT_MAX_RETRIES, DEFAULT_TIMEOUT, HTTPClient, Timeout
 from octoxlabs.exceptions import ConfigurationError
+from octoxlabs.resources import (
+    AdaptersResource,
+    CompaniesResource,
+    ConnectionsResource,
+    DashboardsResource,
+    DiscoveriesResource,
+    DomainsResource,
+    GroupsResource,
+    InventoryNamespace,
+    PermissionsResource,
+    QueriesResource,
+    UsersResource,
+)
 
 __all__ = ["ENV_TOKEN", "ENV_URL", "ENV_VERIFY_SSL", "OctoxLabs"]
 
@@ -47,6 +60,19 @@ class OctoxLabs:
 
         with OctoxLabs.from_env() as octox:
             octox.ping()
+
+    Attributes:
+        inventory: The asset inventories: ``octox.inventory.devices.search("OS.Type = windows")``.
+        adapters: The integrations assets are fetched from.
+        connections: The configured connections of adapters.
+        discoveries: Discovery runs.
+        queries: Saved queries.
+        dashboards: Dashboards.
+        users: User accounts of the platform.
+        groups: User groups.
+        permissions: Permissions that can be granted to groups.
+        companies: Tenants of a multi-tenant installation.
+        domains: Domain names of the tenants.
     """
 
     def __init__(
@@ -69,6 +95,17 @@ class OctoxLabs:
             max_retries=max_retries,
             user_agent=user_agent,
         )
+        self.inventory = InventoryNamespace(self._http)
+        self.adapters = AdaptersResource(self._http)
+        self.connections = ConnectionsResource(self._http)
+        self.discoveries = DiscoveriesResource(self._http)
+        self.queries = QueriesResource(self._http)
+        self.dashboards = DashboardsResource(self._http)
+        self.users = UsersResource(self._http)
+        self.groups = GroupsResource(self._http)
+        self.permissions = PermissionsResource(self._http)
+        self.companies = CompaniesResource(self._http)
+        self.domains = DomainsResource(self._http)
 
     @classmethod
     def from_env(

@@ -1,0 +1,226 @@
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+from typing import TYPE_CHECKING, Any, Final
+
+from octoxlabs._pagination import Page
+from octoxlabs.exceptions import BadRequestError, InvalidResponseError, NotFoundError, ScrollExpiredError
+from octoxlabs.models import FieldInfo, Inventory
+from octoxlabs.resources._base import MAX_PAGE_SIZE, Resource, check_page, compact, expect_object, path_segment
+
+if TYPE_CHECKING:
+    from octoxlabs._http import HTTPClient
+    from octoxlabs.models import JSON
+
+__all__ = ["InventoryNamespace", "InventoryResource"]
+
+DEFAULT_SEARCH_SIZE: Final = 50
+FIELD_MAP_PATH: Final = "/configurations/discovery"
+
+_PATHS: Final[dict[Inventory, str]] = {
+    Inventory.DEVICE: "/devices/devices",
+    Inventory.USER: "/userinventory/users",
+    Inventory.APPLICATION: "/appinventory/applications",
+    Inventory.VULNERABILITY: "/avm/vulnerabilities",
+    Inventory.CERTIFICATE: "/certificates/certificates",
+    Inventory.SERVICE: "/services/services",
+    Inventory.SOURCE_CODE: "/sourcecodes/sourcecodes",
+    Inventory.AI: "/ais/ais",
+    Inventory.DOMAIN: "/domains/domains",
+    Inventory.LICENSE: "/licenses/licenses",
+    Inventory.POLICY: "/policyinventory/policies",
+    Inventory.WEBAPP: "/webapps/webapps",
+    Inventory.DATA: "/datas/datas",
+    Inventory.CRYPTOGRAPHY: "/cryptographies/cryptographies",
+}
+
+
+def _ordering(ordering: Sequence[str] | None) -> list[dict[str, str]]:
+    """``["-Hostname", "OS.Type"]`` → the API's ``[{"field": "Hostname", "order": "desc"}, ...]``."""
+    return [
+        {"field": item[1:], "order": "desc"} if item.startswith("-") else {"field": item, "order": "asc"}
+        for item in ordering or ()
+    ]
+
+
+class InventoryResource(Resource):
+    """Search and read the records of one inventory.
+
+    Records are plain dictionaries: their fields depend on the adapters and field map of the installation. Use
+    :meth:`fields` to see which fields exist.
+
+    Searches read a discovery's snapshot: the most recent completed discovery, unless ``discovery_id`` names
+    another one.
+    """
+
+    def __init__(self, http: HTTPClient, inventory: Inventory) -> None:
+        super().__init__(http)
+        self.inventory = inventory
+        self.path = _PATHS[inventory]
+
+    def search(
+        self,
+        query: str = "",
+        *,
+        fields: Sequence[str] | None = None,
+        ordering: Sequence[str] | None = None,
+        page: int = 1,
+        size: int = DEFAULT_SEARCH_SIZE,
+        discovery_id: int | None = None,
+    ) -> Page[JSON]:
+        """Return one page of records matching a query.
+
+        Paging is limited to the first 50,000 records of a result; use :meth:`scroll` to read beyond them.
+
+        Args:
+            query: A query in the Octox Labs query language, such as ``OS.Type = windows``. Empty matches all.
+            fields: The fields to return; the inventory's default columns when omitted.
+            ordering: Fields to sort by, each optionally prefixed with ``-`` for descending order.
+            page: The 1-based page number.
+            size: Records per page, 1 to 500.
+            discovery_id: Search this discovery instead of the most recent completed one.
+        """
+        check_page(page, size)
+        data = self._post_search(
+            self._search_body(query, fields=fields, ordering=ordering, discovery_id=discovery_id)
+            | {"page": page, "size": size}
+        )
+        return Page(items=self._results(data), count=int(data.get("count", 0)), page=page, size=size)
+
+    def count(self, query: str = "", *, discovery_id: int | None = None) -> int:
+        """Count the records matching a query, without fetching them."""
+        data = self._post_search(self._search_body(query, discovery_id=discovery_id) | {"size": 0})
+        return int(data.get("count", 0))
+
+    def scroll(
+        self,
+        query: str = "",
+        *,
+        fields: Sequence[str] | None = None,
+        ordering: Sequence[str] | None = None,
+        batch_size: int = MAX_PAGE_SIZE,
+        discovery_id: int | None = None,
+    ) -> Iterator[JSON]:
+        """Iterate over every record matching a query, however many there are.
+
+        Records are fetched in batches as the iterator is consumed; stop consuming to stop fetching. The server
+        keeps the scroll for two minutes between batches: if the caller pauses longer, the next batch raises
+        :class:`ScrollExpiredError`.
+
+        Takes the same arguments as :meth:`search`, with ``batch_size`` (1 to 500) in place of paging.
+        """
+        check_page(1, batch_size)
+        body = self._search_body(query, fields=fields, ordering=ordering, discovery_id=discovery_id) | {
+            "size": batch_size,
+            "scrollable": True,
+        }
+        return self._scroll(body)
+
+    def get(self, record_id: str, *, fields: Sequence[str] | None = None, discovery_id: int | None = None) -> JSON:
+        """Return one record.
+
+        Args:
+            record_id: The record's id: the hostname for devices, the name for certificates, the ``Id`` field of
+                search results for applications, the CVE id for vulnerabilities, and ``PrimaryKey`` for the rest.
+            fields: The fields to return; all fields when omitted.
+            discovery_id: Read this discovery, which must be completed, instead of the most recent one.
+
+        Raises:
+            NotFoundError: No such record, or no such completed discovery.
+        """
+        body = compact(fields=list(fields) if fields else None, index_id=discovery_id)
+        data = self._http.post(f"{self.path}/{path_segment(record_id)}", json=body)
+        return expect_object(data, "a record")
+
+    def fields(self) -> dict[str, FieldInfo]:
+        """The fields of this inventory, by name, from the installation's field map."""
+        data = expect_object(self._http.get(FIELD_MAP_PATH), "the field maps")
+        key = "field_map" if self.inventory is Inventory.DEVICE else f"{self.inventory.value}_field_map"
+        field_map = data.get(key)
+        if not isinstance(field_map, dict):
+            raise InvalidResponseError(f"GET {FIELD_MAP_PATH} returned no {key}")
+        return {
+            name: FieldInfo(
+                name=name, value_type=str(info.get("value_type", "")), has_keyword=bool(info.get("has_keyword"))
+            )
+            for name, info in field_map.items()
+            if isinstance(info, dict)
+        }
+
+    def _search_body(
+        self,
+        query: str,
+        *,
+        fields: Sequence[str] | None = None,
+        ordering: Sequence[str] | None = None,
+        discovery_id: int | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "query": query,
+            "fields": list(fields) if fields else None,
+            "ordering": _ordering(ordering),
+            "index_id": discovery_id,
+        }
+
+    def _post_search(self, body: dict[str, Any]) -> JSON:
+        return expect_object(self._http.post(self.path, json=body), "search results")
+
+    def _results(self, data: JSON) -> list[JSON]:
+        results = data.get("results")
+        if not isinstance(results, list):
+            raise InvalidResponseError(f"POST {self.path} returned no results")
+        return results
+
+    def _scroll(self, body: dict[str, Any]) -> Iterator[JSON]:
+        data = self._post_search(body)
+        while results := self._results(data):
+            yield from results
+            scroll_id = data.get("scroll_id")
+            if not scroll_id:
+                return
+            try:
+                # The query is sent again with every batch: the server recounts the matches from it.
+                data = self._post_search(body | {"scroll_id": scroll_id})
+            except (BadRequestError, NotFoundError) as exc:
+                raise ScrollExpiredError(f"The scroll could not be continued: {exc.message}") from exc
+
+    def __repr__(self) -> str:
+        return f"<{type(self).__name__} {self.inventory.value}>"
+
+
+class InventoryNamespace:
+    """The asset inventories.
+
+    Reach one as an attribute, ``octox.inventory.devices``, or by name, ``octox.inventory["device"]``.
+    """
+
+    def __init__(self, http: HTTPClient) -> None:
+        self._resources = {inventory: InventoryResource(http, inventory) for inventory in Inventory}
+        self.devices = self._resources[Inventory.DEVICE]
+        self.users = self._resources[Inventory.USER]
+        self.applications = self._resources[Inventory.APPLICATION]
+        self.vulnerabilities = self._resources[Inventory.VULNERABILITY]
+        self.certificates = self._resources[Inventory.CERTIFICATE]
+        self.services = self._resources[Inventory.SERVICE]
+        self.source_codes = self._resources[Inventory.SOURCE_CODE]
+        self.ais = self._resources[Inventory.AI]
+        self.domains = self._resources[Inventory.DOMAIN]
+        self.licenses = self._resources[Inventory.LICENSE]
+        self.policies = self._resources[Inventory.POLICY]
+        self.webapps = self._resources[Inventory.WEBAPP]
+        self.data = self._resources[Inventory.DATA]
+        self.cryptographies = self._resources[Inventory.CRYPTOGRAPHY]
+
+    def __getitem__(self, inventory: Inventory | str) -> InventoryResource:
+        """The inventory with this name, such as ``"device"``.
+
+        Raises:
+            KeyError: No inventory has this name.
+        """
+        try:
+            return self._resources[Inventory(inventory)]
+        except ValueError:
+            raise KeyError(inventory) from None
+
+    def __iter__(self) -> Iterator[InventoryResource]:
+        return iter(self._resources.values())
