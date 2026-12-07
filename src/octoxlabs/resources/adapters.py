@@ -4,8 +4,17 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from octoxlabs._pagination import Page
-from octoxlabs.models import Adapter, AdapterStatus, Connection
-from octoxlabs.resources._base import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, ModelResource, bool_param, compact
+from octoxlabs.exceptions import BadRequestError
+from octoxlabs.models import Adapter, AdapterStatus, Connection, ConnectionTest
+from octoxlabs.resources._base import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    ModelResource,
+    bool_param,
+    compact,
+    expect_object,
+    path_segment,
+)
 
 __all__ = ["AdaptersResource", "ConnectionsResource"]
 
@@ -132,6 +141,47 @@ class ConnectionsResource(ModelResource[Connection]):
 
     def delete(self, connection_id: int) -> None:
         self._delete(connection_id)
+
+    def test(self, connection_id: int, *, options: Mapping[str, Any] | None = None) -> ConnectionTest:
+        """Test whether a connection reaches its source, as the Test button of the web app does.
+
+        The server saves the settings it tests and records the result as the connection's status. Without
+        ``options`` the connection is tested with its saved settings, which stay as they are.
+
+        Args:
+            connection_id: The connection to test.
+            options: Settings to change before testing, by option name, such as ``{"host": "dc02"}``. They are
+                saved; the other settings keep their values.
+
+        Returns:
+            The result. A source that cannot be reached, or that refuses the credentials, is a result with
+            ``ok`` set to ``False``, not an exception.
+
+        Raises:
+            ValueError: ``options`` names a setting the connection does not have.
+            BadRequestError: The server rejected a setting, or the connection's connector.
+        """
+        saved = expect_object(self._http.get(self._detail_path(connection_id)), "a record").get("option_connections")
+        current = {
+            option["name"]: option.get("typed_value")
+            for option in (saved if isinstance(saved, list) else [])
+            if isinstance(option, dict) and option.get("name")
+        }
+        unknown = sorted(set(options or {}) - set(current))
+        if unknown:
+            known = ", ".join(sorted(current)) or "none"
+            raise ValueError(f"Connection {connection_id} has no setting named {', '.join(unknown)} (it has: {known})")
+        # The server replaces every setting with what it is sent, so the unchanged ones are sent back as read.
+        # Secrets are read masked, and the server keeps the saved secret when it receives the mask.
+        payload = [{"name": name, "value": value} for name, value in {**current, **(options or {})}.items()]
+        path = f"/adapters/test/{path_segment(connection_id)}"
+        try:
+            data = self._http.post(path, json={"options": payload})
+        except BadRequestError as error:
+            if not (isinstance(error.body, dict) and "data" in error.body):
+                raise
+            return ConnectionTest.from_api(error.body, connection_id=connection_id, ok=False)
+        return ConnectionTest.from_api(expect_object(data, "a test result"), connection_id=connection_id, ok=True)
 
     @staticmethod
     def _filters(adapter_id: int | None, search: str | None, enabled: bool | None) -> dict[str, Any]:

@@ -175,6 +175,28 @@ def test_error_statuses_map_to_exceptions(
     assert str(error) == f"{status}: Nope."
 
 
+def test_error_code_is_read_from_body(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    detail = "This action needs a browser session; API tokens cannot perform it."
+    api.get(PING_URL, status=403, json={"detail": detail, "code": "session_only"})
+
+    with pytest.raises(PermissionDeniedError) as excinfo:
+        client.ping()
+
+    assert (excinfo.value.code, excinfo.value.message) == ("session_only", detail)
+
+
+@pytest.mark.parametrize("body", [{"detail": "Nope."}, {"code": ["This field is required."]}, "Forbidden"])
+def test_error_code_is_none_without_a_string_code(
+    api: responses.RequestsMock, client: OctoxLabs, body: dict[str, object] | str
+) -> None:
+    api.get(PING_URL, status=403, **({"json": body} if isinstance(body, dict) else {"body": body}))
+
+    with pytest.raises(PermissionDeniedError) as excinfo:
+        client.ping()
+
+    assert excinfo.value.code is None
+
+
 def test_field_errors_are_kept_in_body_and_message(api: responses.RequestsMock, client: OctoxLabs) -> None:
     api.get(PING_URL, status=400, json={"name": ["This field is required."]})
 

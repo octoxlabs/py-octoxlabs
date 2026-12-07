@@ -19,6 +19,8 @@ __all__ = [
     "AdapterStatus",
     "Company",
     "Connection",
+    "ConnectionTest",
+    "CurrentUser",
     "Dashboard",
     "Discovery",
     "DiscoveryStatus",
@@ -194,6 +196,38 @@ class Connection:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectionTest:
+    """The result of testing a connection: whether its adapter could reach the source with its settings."""
+
+    connection_id: int
+    ok: bool
+    status_code: int | None
+    """The HTTP status the source answered with; ``None`` when the test did not get that far."""
+    message: str | None
+    """The reason the test failed, when the server gave one as text."""
+    data: Any
+    """What the connector reported, as the API returned it."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON, *, connection_id: int, ok: bool) -> Self:
+        result = data.get("data")
+        status = data.get("status")
+        if status is None and isinstance(result, dict):
+            # When the source cannot be reached, the server nests the status in "data".
+            status = result.get("status")
+        message = result.get("detail") if isinstance(result, dict) else result
+        return cls(
+            connection_id=connection_id,
+            ok=ok,
+            status_code=status if isinstance(status, int) else None,
+            message=message if isinstance(message, str) and message else None,
+            data=result,
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Discovery:
     """A discovery run: fetching data from the adapters and building the inventories from it."""
 
@@ -350,6 +384,55 @@ class User:
             is_ldap=bool(data.get("is_ldap")),
             groups=NamedRef.list_from_api(data.get("groups")),
             last_login=_datetime(data.get("last_login")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CurrentUser:
+    """The user an API token belongs to. The token acts with this user's role, groups and permissions."""
+
+    id: int
+    username: str
+    email: str
+    first_name: str
+    last_name: str
+    role: str | None
+    """``admin``, ``auditor`` or ``normal``."""
+    is_company_admin: bool
+    is_ldap: bool
+    otp_enabled: bool
+    groups: list[NamedRef]
+    permissions: list[str]
+    """Django permission names, such as ``adapters.change_connection``."""
+    adapters: list[str]
+    """The adapters whose data the user can see, unless ``all_adapters`` is set."""
+    all_adapters: bool
+    company_schema: str | None
+    """The internal name of the user's company (tenant)."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.first_name} {self.last_name}".strip()
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            username=data["username"],
+            email=data.get("email") or "",
+            first_name=data.get("first_name") or "",
+            last_name=data.get("last_name") or "",
+            role=data.get("role"),
+            is_company_admin=bool(data.get("is_company_admin")),
+            is_ldap=bool(data.get("is_ldap")),
+            otp_enabled=bool(data.get("otp_enabled")),
+            groups=NamedRef.list_from_api(data.get("groups")),
+            permissions=_str_list(data.get("permissions")),
+            adapters=_str_list(data.get("adapters")),
+            all_adapters=bool(data.get("all_adapters")),
+            company_schema=data.get("company_schema"),
             raw=data,
         )
 

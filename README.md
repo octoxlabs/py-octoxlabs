@@ -159,7 +159,7 @@ not continued within two minutes, which raises `ScrollExpiredError`.
 | Resource            | Operations                                                         |
 |---------------------|--------------------------------------------------------------------|
 | `octox.adapters`    | `list`, `iter`, `get`, `find(slug)`                                |
-| `octox.connections` | `list`, `iter`, `get`, `create`, `delete`                          |
+| `octox.connections` | `list`, `iter`, `get`, `create`, `delete`, `test`                  |
 | `octox.discoveries` | `list`, `iter`, `get`, `last`, `start`                             |
 | `octox.queries`     | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.dashboards`  | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
@@ -181,7 +181,17 @@ if last and last.status is DiscoveryStatus.DONE:
 
 query = octox.queries.create(name="Windows servers", text="OS.IsWindowsServer = true", inventory="device")
 octox.queries.update(query.id, description="Servers to patch first")
+
+result = octox.connections.test(5)
+print("reachable" if result.ok else f"failed: {result.message}")
 ```
+
+`connections.test()` works like the Test button of the web app: the server saves the settings it tests and
+records the result as the connection's status. Pass `options={"host": "dc02"}` to change settings before testing;
+without it the saved settings stay as they are. A source that cannot be reached is a result with `ok` set to
+`False`, not an exception.
+
+`octox.me()` returns the user the API token belongs to, with the role, groups and permissions the token acts with.
 
 Records are frozen dataclasses from `octoxlabs.models`. Each one also keeps the API's JSON object in `raw`.
 
@@ -211,7 +221,8 @@ Every exception derives from `octoxlabs.OctoxLabsError`:
 | `ScrollExpiredError`    | A scroll was not continued in time                                           |
 | `APIError`              | The API answered with an error. Subclasses: `BadRequestError` (400), `AuthenticationError` (401, or the token was refused), `PermissionDeniedError` (403), `NotFoundError` (404), `RateLimitError` (429), `ServerError` (5xx) |
 
-`APIError` carries `status_code`, `message`, `method`, `url` and the decoded error `body`:
+`APIError` carries `status_code`, `message`, `method`, `url`, the decoded error `body`, and `code` when the server
+gave a machine-readable reason:
 
 ```python
 from octoxlabs import BadRequestError, NotFoundError
@@ -222,8 +233,9 @@ except BadRequestError as error:
     print(error.message)  # the server's reason
 ```
 
-API tokens cannot reach every endpoint: some are reserved for users signed in to the web interface and answer
-`PermissionDeniedError`.
+An API token acts with its user's role and permissions, so `PermissionDeniedError` usually means the user lacks a
+permission. A few actions, such as managing API tokens or two-factor authentication, need a browser session
+whatever the role; they raise `PermissionDeniedError` with `code` set to `"session_only"`.
 
 ## Logging
 
@@ -260,11 +272,12 @@ Version 1.0 is a rewrite with a new interface. The main changes:
 | `get_companies`, `get_company_by_name`, …              | `octox.companies.list()`, `.find(name)`, …                          |
 | `get_users`, `get_groups`, `get_permissions`           | `octox.users`, `octox.groups`, `octox.permissions`                  |
 | `get_dashboards`, `get_dashboard_by_id`                | `octox.dashboards.list()`, `.get(id)`                               |
+| `connection.connection_test()`                         | `octox.connections.test(connection_id)`                             |
 | `create_*`, `update_*`, `delete_*` returning messages  | `create`, `update`, `delete` returning the record, raising on error |
 | `discovery_id=` / `discovery=` arguments               | `discovery_id=`                                                     |
 | `NoDiscoveryError`, `NotFound`, `CantCreate`, …        | `None` results, `NotFoundError`, `APIError` subclasses              |
 
-Charts and connection tests were removed: the server does not serve them to API tokens.
+Charts are not part of 1.0; they will return in a later 1.x release.
 
 ## Security
 

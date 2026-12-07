@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `connections.test()`: test whether a connection reaches its source, optionally with changed settings.
+- `OctoxLabs.me()`: the user an API token belongs to, with its role, groups and permissions.
+- `APIError.code`: the machine-readable reason the server gave, such as `session_only` for actions that need a
+  browser session.
+
 ## [1.0.0rc1] - 2026-12-07
 
 Version 1.0 is a rewrite. See [Upgrading from 0.x](README.md#upgrading-from-0x) in the README.

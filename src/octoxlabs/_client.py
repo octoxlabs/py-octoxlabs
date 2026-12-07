@@ -7,6 +7,7 @@ from typing import Final, Self
 
 from octoxlabs._http import DEFAULT_MAX_RETRIES, DEFAULT_TIMEOUT, HTTPClient, Timeout
 from octoxlabs.exceptions import ConfigurationError
+from octoxlabs.models import CurrentUser
 from octoxlabs.resources import (
     AdaptersResource,
     CompaniesResource,
@@ -20,6 +21,7 @@ from octoxlabs.resources import (
     QueriesResource,
     UsersResource,
 )
+from octoxlabs.resources._base import expect_object
 from octoxlabs.token_cache import TokenCache
 
 __all__ = ["ENV_TOKEN", "ENV_URL", "ENV_VERIFY_SSL", "OctoxLabs"]
@@ -167,6 +169,10 @@ class OctoxLabs:
         """
         data = self._http.get("/api/ping")
         return isinstance(data, dict) and data.get("pong") == "ok"
+
+    def me(self) -> CurrentUser:
+        """The user the API token belongs to, with the role, groups and permissions the token acts with."""
+        return CurrentUser.from_api(expect_object(self._http.get("/api/me"), "the current user"))
 
     def close(self) -> None:
         """Close the client's connection pool."""

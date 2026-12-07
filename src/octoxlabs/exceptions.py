@@ -75,6 +75,8 @@ class APIError(OctoxLabsError):
         method: The HTTP method of the failed request.
         url: The URL of the failed request.
         body: The decoded JSON error body, or the raw text when the body is not JSON.
+        code: The machine-readable reason the server gave in the body's ``code`` field, such as
+            ``"session_only"``; ``None`` when it gave none.
     """
 
     def __init__(self, message: str, *, status_code: int, method: str, url: str, body: Any = None) -> None:
@@ -84,6 +86,8 @@ class APIError(OctoxLabsError):
         self.method = method
         self.url = url
         self.body = body
+        code = body.get("code") if isinstance(body, dict) else None
+        self.code: str | None = code if isinstance(code, str) else None
 
     def __str__(self) -> str:
         return f"{self.status_code}: {self.message}"
@@ -98,7 +102,11 @@ class AuthenticationError(APIError):
 
 
 class PermissionDeniedError(APIError):
-    """403: the user behind the token lacks the permission, or the endpoint is closed to API users."""
+    """403: the user behind the token lacks the permission, or the action needs a browser session.
+
+    ``code`` is ``"session_only"`` for actions that API tokens can never perform, such as managing API tokens or
+    two-factor authentication, whatever the user's role.
+    """
 
 
 class NotFoundError(APIError):

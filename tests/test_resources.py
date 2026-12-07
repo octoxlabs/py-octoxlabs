@@ -9,7 +9,7 @@ import pytest
 import responses
 from responses import matchers
 
-from octoxlabs import InvalidResponseError, OctoxLabs
+from octoxlabs import BadRequestError, InvalidResponseError, OctoxLabs
 from octoxlabs.models import AdapterStatus, DiscoveryStatus, Inventory
 from tests.conftest import BASE_URL
 
@@ -146,6 +146,115 @@ def test_get_and_delete_connection(api: responses.RequestsMock, client: OctoxLab
 
     assert client.connections.get(5).name == "ad"
     client.connections.delete(5)
+
+
+CONNECTION_URL = f"{BASE_URL}/adapters/connections/5"
+CONNECTION_TEST_URL = f"{BASE_URL}/adapters/test/5"
+
+
+def saved_connection(api: responses.RequestsMock) -> None:
+    api.get(
+        CONNECTION_URL,
+        json={
+            "id": 5,
+            "name": "aws",
+            "adapter": 16,
+            "option_connections": [
+                {"name": "region", "typed_value": "eu-west-1", "is_sensitive": False},
+                {"name": "verify", "typed_value": True, "is_sensitive": False},
+                {"name": "secret_key", "typed_value": "**********", "is_sensitive": True},
+                {"name": "proxy", "typed_value": None, "is_sensitive": False},
+            ],
+        },
+    )
+
+
+def test_connection_test_sends_the_saved_settings_back(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    saved_connection(api)
+    api.post(
+        CONNECTION_TEST_URL,
+        json={"data": {"Account": "1234"}, "status": 200},
+        match=[
+            matchers.json_params_matcher(
+                {
+                    "options": [
+                        {"name": "region", "value": "eu-west-1"},
+                        {"name": "verify", "value": True},
+                        {"name": "secret_key", "value": "**********"},
+                        {"name": "proxy", "value": None},
+                    ]
+                }
+            )
+        ],
+    )
+
+    result = client.connections.test(5)
+
+    assert (result.connection_id, result.ok, result.status_code, result.message) == (5, True, 200, None)
+    assert result.data == {"Account": "1234"}
+
+
+def test_connection_test_changes_the_given_settings(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    saved_connection(api)
+    api.post(
+        CONNECTION_TEST_URL,
+        json={"data": {}, "status": 200},
+        match=[
+            matchers.json_params_matcher(
+                {
+                    "options": [
+                        {"name": "region", "value": "us-east-1"},
+                        {"name": "verify", "value": True},
+                        {"name": "secret_key", "value": "new-secret"},
+                        {"name": "proxy", "value": None},
+                    ]
+                }
+            )
+        ],
+    )
+
+    assert client.connections.test(5, options={"region": "us-east-1", "secret_key": "new-secret"}).ok
+
+
+def test_connection_test_rejects_unknown_settings_before_sending(
+    api: responses.RequestsMock, client: OctoxLabs
+) -> None:
+    saved_connection(api)
+
+    with pytest.raises(ValueError, match=r"no setting named hots \(it has: proxy, region, secret_key, verify\)"):
+        client.connections.test(5, options={"hots": "dc01"})
+
+
+@pytest.mark.parametrize(
+    ("body", "status_code", "message"),
+    [
+        ({"data": {"detail": "Invalid credentials"}, "status": 401}, 401, "Invalid credentials"),
+        ({"data": "Access denied", "status": 403}, 403, "Access denied"),
+        ({"data": {"detail": "Connection timed out", "status": 400}}, 400, "Connection timed out"),
+        ({"data": None, "status": None}, None, None),
+    ],
+)
+def test_failed_connection_test_is_a_result(
+    api: responses.RequestsMock,
+    client: OctoxLabs,
+    body: dict[str, object],
+    status_code: int | None,
+    message: str | None,
+) -> None:
+    saved_connection(api)
+    api.post(CONNECTION_TEST_URL, status=400, json=body)
+
+    result = client.connections.test(5)
+
+    assert (result.ok, result.status_code, result.message) == (False, status_code, message)
+
+
+def test_connection_test_raises_when_a_setting_is_rejected(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    saved_connection(api)
+    api.post(CONNECTION_TEST_URL, status=400, json={"connector": "Invalid connector token."})
+
+    with pytest.raises(BadRequestError, match="Invalid connector token"):
+        client.connections.test(5)
 
 
 # -- Discoveries ----------------------------------------------------------------------------------------------------

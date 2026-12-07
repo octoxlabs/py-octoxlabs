@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import pytest
+import responses
 
-from octoxlabs import ConfigurationError, OctoxLabs
+from octoxlabs import ConfigurationError, InvalidResponseError, OctoxLabs
+from octoxlabs.models import NamedRef
+from tests.conftest import BASE_URL
 
 
 def test_from_env_reads_url_token_and_verification() -> None:
@@ -50,3 +53,43 @@ def test_repr_shows_url_but_not_token() -> None:
 
     assert repr(octox) == "OctoxLabs(url='https://octox.example.com/api')"
     assert "secret-token" not in repr(octox)
+
+
+def test_me_returns_the_token_owner(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(
+        f"{BASE_URL}/api/me",
+        json={
+            "id": 7,
+            "username": "ci-bot",
+            "email": "ci@example.com",
+            "first_name": "CI",
+            "last_name": "Bot",
+            "role": "auditor",
+            "is_company_admin": False,
+            "is_ldap": False,
+            "otp_enabled": False,
+            "groups": [{"id": 2, "name": "Readers"}],
+            "permissions": ["adapters.view_adapter"],
+            "adapters": ["aws-eks"],
+            "all_adapters": False,
+            "company_schema": "public",
+        },
+    )
+
+    me = client.me()
+
+    assert (me.id, me.username, me.full_name, me.role) == (7, "ci-bot", "CI Bot", "auditor")
+    assert me.groups == [NamedRef(id=2, name="Readers")]
+    assert (me.permissions, me.adapters, me.all_adapters, me.company_schema) == (
+        ["adapters.view_adapter"],
+        ["aws-eks"],
+        False,
+        "public",
+    )
+
+
+def test_me_rejects_a_body_that_is_not_an_object(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(f"{BASE_URL}/api/me", json=[])
+
+    with pytest.raises(InvalidResponseError, match="the current user"):
+        client.me()
