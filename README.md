@@ -38,9 +38,16 @@ allowed to see.
 3. Copy the new token, shown below the button, and store it somewhere safe. It is shown only once: when you come
    back to this page, it is no longer displayed.
 
-To give a script fewer permissions than your own, create a user for it and make the token as that user:
+To give a script different permissions than your own, create a user for it and make the token as that user:
 
-1. Open **Settings → Users** and click **Create User**. Give the user only the groups the script needs.
+1. Open **Settings → Users** and click **Create User**, and choose the user's role:
+
+   | Role    | The token can                   |
+   |---------|---------------------------------|
+   | Admin   | do everything                   |
+   | Auditor | only read                       |
+   | Normal  | do what the user's groups allow |
+
 2. Sign in as the new user and follow the steps above to generate its API token.
 
 ## Creating a client
