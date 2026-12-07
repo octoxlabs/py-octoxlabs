@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
 import logging
 import platform
 import threading
 import time
 import warnings
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlsplit, urlunsplit
 
 import requests
@@ -25,6 +26,9 @@ from octoxlabs.exceptions import (
     InvalidResponseError,
     error_class_for_status,
 )
+
+if TYPE_CHECKING:
+    from octoxlabs.token_cache import TokenCache
 
 __all__ = ["DEFAULT_TIMEOUT", "HTTPClient", "Timeout", "normalize_base_url"]
 
@@ -80,6 +84,12 @@ def _token_expiry(access_token: str) -> float | None:
         return None
 
 
+def _expiring(expiry: float | None) -> bool:
+    """Whether an access token with this expiry should be renewed. A token of unknown expiry is kept until the
+    server refuses it."""
+    return expiry is not None and time.time() >= expiry - TOKEN_EXPIRY_MARGIN
+
+
 def _default_user_agent() -> str:
     return f"py-octoxlabs/{__version__} python-requests/{requests.__version__} Python/{platform.python_version()}"
 
@@ -111,6 +121,9 @@ class HTTPClient:
     which is sent as ``Authorization: Bearer``. The exchange happens on the first request, not on construction,
     and again shortly before the access token expires. A request refused with 401 is retried once with a fresh
     access token; such a request was refused before the server acted on it, so sending it again is safe.
+
+    The server rate-limits the exchange. A ``token_cache`` lets access tokens outlive the process, so programs
+    that start often do not exchange the API token on every run.
     """
 
     def __init__(
@@ -123,6 +136,7 @@ class HTTPClient:
         proxy: str | None = None,
         max_retries: int = DEFAULT_MAX_RETRIES,
         user_agent: str | None = None,
+        token_cache: TokenCache | None = None,
     ) -> None:
         if not token:
             raise ConfigurationError("An API token is required")
@@ -132,6 +146,8 @@ class HTTPClient:
         self._access_token: str | None = None
         self._access_token_expiry: float | None = None
         self._token_lock = threading.Lock()
+        self._token_cache = token_cache
+        self._cache_key = hashlib.sha256(f"{self.base_url}\n{token}".encode()).hexdigest()
 
         if verify is False:
             # Turning verification off is the caller's explicit choice; do not warn about it on every request.
@@ -248,19 +264,36 @@ class HTTPClient:
 
     def _get_access_token(self) -> str:
         with self._token_lock:
-            if self._access_token is None or self._access_token_expiring():
+            if self._access_token is None:
+                self._load_cached_access_token()
+            if self._access_token is None or _expiring(self._access_token_expiry):
                 self._access_token, self._access_token_expiry = self._exchange_token()
+                self._call_cache("set", self._cache_key, self._access_token, self._access_token_expiry)
             return self._access_token
 
-    def _access_token_expiring(self) -> bool:
-        if self._access_token_expiry is None:
-            return False
-        return time.time() >= self._access_token_expiry - TOKEN_EXPIRY_MARGIN
+    def _load_cached_access_token(self) -> None:
+        cached = self._call_cache("get", self._cache_key)
+        if isinstance(cached, str) and cached:
+            expiry = _token_expiry(cached)
+            if not _expiring(expiry):
+                logger.debug("Using the cached access token")
+                self._access_token, self._access_token_expiry = cached, expiry
 
     def _invalidate_access_token(self) -> None:
         with self._token_lock:
             self._access_token = None
             self._access_token_expiry = None
+            self._call_cache("delete", self._cache_key)
+
+    def _call_cache(self, method: str, *args: Any) -> Any:
+        """Call a method of the token cache, if there is one; a failing cache must not fail the request."""
+        if self._token_cache is None:
+            return None
+        try:
+            return getattr(self._token_cache, method)(*args)
+        except Exception:
+            logger.warning("Token cache %s failed; continuing without it", method, exc_info=True)
+            return None
 
     def _exchange_token(self) -> tuple[str, float | None]:
         url = f"{self.base_url}{TOKEN_EXCHANGE_PATH}"

@@ -26,6 +26,7 @@ from octoxlabs.exceptions import (
     ScrollExpiredError,
     ServerError,
 )
+from octoxlabs.token_cache import TokenCache
 
 __all__ = [
     "APIConnectionError",
@@ -43,5 +44,6 @@ __all__ = [
     "RateLimitError",
     "ScrollExpiredError",
     "ServerError",
+    "TokenCache",
     "__version__",
 ]

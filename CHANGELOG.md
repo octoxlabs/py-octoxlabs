@@ -19,6 +19,8 @@ Version 1.0 is a rewrite. See [Upgrading from 0.x](README.md#upgrading-from-0x) 
 - Typed records in `octoxlabs.models`, each keeping the API's JSON in `raw`.
 - An exception hierarchy rooted at `OctoxLabsError`; HTTP errors carry the status code and the server's reason.
 - Request timeouts, retries of idempotent requests, connection pooling and a `User-Agent`.
+- `token_cache`: keep access tokens between processes, for programs that start often, since the server
+  rate-limits token exchanges.
 - Debug logging of requests on the `octoxlabs` logger.
 - Type hints throughout, and a `py.typed` marker.
 

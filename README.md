@@ -70,8 +70,28 @@ Other options of the constructor:
 | `proxy`       | none       | An HTTP(S) proxy URL. `HTTPS_PROXY` and `NO_PROXY` are honored without it           |
 | `max_retries` | `2`        | Retries of `GET` requests after a connection failure or a 502/503/504               |
 | `user_agent`  | none       | A product token, such as `my-tool/1.2`, sent ahead of the SDK's own `User-Agent`    |
+| `token_cache` | none       | Keeps access tokens between processes; see [Token caching](#token-caching)          |
 
 The client keeps a connection pool. Close it with `octox.close()`, or use the client as a context manager.
+
+### Token caching
+
+The client exchanges the API token for an access token that lasts a few minutes, on its first request. The server
+rate-limits these exchanges per IP address, so a program that starts many times a minute, such as a command-line
+tool or a script run from a scheduler, should keep the access token between runs. Pass any object with `get`,
+`set` and `delete` methods, the `octoxlabs.TokenCache` protocol:
+
+```python
+class MyCache:
+    def get(self, key: str) -> str | None: ...
+    def set(self, key: str, access_token: str, expires_at: float | None) -> None: ...
+    def delete(self, key: str) -> None: ...
+
+octox = OctoxLabs.from_env(token_cache=MyCache())
+```
+
+Keys never contain the API token. Access tokens are credentials until they expire: store them where only their
+owner can read them. A failing cache is logged and otherwise ignored.
 
 ## Searching the inventories
 

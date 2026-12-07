@@ -20,6 +20,7 @@ from octoxlabs.resources import (
     QueriesResource,
     UsersResource,
 )
+from octoxlabs.token_cache import TokenCache
 
 __all__ = ["ENV_TOKEN", "ENV_URL", "ENV_VERIFY_SSL", "OctoxLabs"]
 
@@ -55,6 +56,8 @@ class OctoxLabs:
         proxy: The URL of an HTTP(S) proxy. The standard ``HTTPS_PROXY`` variables are honored without it.
         max_retries: How many times a ``GET`` is retried after a connection failure or a 502/503/504.
         user_agent: A product token, such as ``my-tool/1.2``, sent ahead of the SDK's own ``User-Agent``.
+        token_cache: Where to keep access tokens between processes; see :mod:`octoxlabs.token_cache`. The server
+            rate-limits token exchanges, so programs that start often, such as command-line tools, should pass one.
 
     The client holds a connection pool; close it with :meth:`close`, or use it as a context manager::
 
@@ -85,6 +88,7 @@ class OctoxLabs:
         proxy: str | None = None,
         max_retries: int = DEFAULT_MAX_RETRIES,
         user_agent: str | None = None,
+        token_cache: TokenCache | None = None,
     ) -> None:
         self._http = HTTPClient(
             url=url,
@@ -94,6 +98,7 @@ class OctoxLabs:
             proxy=proxy,
             max_retries=max_retries,
             user_agent=user_agent,
+            token_cache=token_cache,
         )
         self.inventory = InventoryNamespace(self._http)
         self.adapters = AdaptersResource(self._http)
@@ -115,6 +120,7 @@ class OctoxLabs:
         proxy: str | None = None,
         max_retries: int = DEFAULT_MAX_RETRIES,
         user_agent: str | None = None,
+        token_cache: TokenCache | None = None,
         environ: Mapping[str, str] | None = None,
     ) -> Self:
         """Create a client from environment variables.
@@ -141,6 +147,7 @@ class OctoxLabs:
             proxy=proxy,
             max_retries=max_retries,
             user_agent=user_agent,
+            token_cache=token_cache,
         )
 
     @property
