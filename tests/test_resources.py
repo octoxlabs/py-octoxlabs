@@ -9,7 +9,7 @@ import pytest
 import responses
 from responses import matchers
 
-from octoxlabs import BadRequestError, InvalidResponseError, OctoxLabs
+from octoxlabs import BadRequestError, InvalidResponseError, OctoxLabs, WaitTimeoutError
 from octoxlabs.models import AdapterStatus, DiscoveryStatus, Inventory
 from tests.conftest import BASE_URL
 
@@ -303,6 +303,60 @@ def test_start_discovery(api: responses.RequestsMock, client: OctoxLabs) -> None
 
     assert client.discoveries.start().id == 8
     assert client.discoveries.start(connection_ids=[3]).status is DiscoveryStatus.PENDING
+
+
+class FakeClock:
+    """Stands in for the ``time`` module: sleeping moves the clock forward at once."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
+    fake = FakeClock()
+    monkeypatch.setattr("octoxlabs.resources.discoveries.time", fake)
+    return fake
+
+
+@pytest.mark.parametrize("final_status", [DiscoveryStatus.DONE, DiscoveryStatus.ERROR, 9])
+def test_wait_polls_until_the_discovery_finishes(
+    api: responses.RequestsMock, client: OctoxLabs, clock: FakeClock, final_status: int
+) -> None:
+    url = f"{BASE_URL}/discoveries/discoveries/7"
+    for status in (DiscoveryStatus.PENDING, DiscoveryStatus.RUNNING, final_status):
+        api.get(url, json=discovery(7, status=status))
+
+    result = client.discoveries.wait(7, interval=5)
+
+    assert (result.id, result.status, result.is_finished) == (7, final_status, True)
+    assert clock.sleeps == [5, 5]
+
+
+def test_wait_gives_up_after_the_timeout(api: responses.RequestsMock, client: OctoxLabs, clock: FakeClock) -> None:
+    url = f"{BASE_URL}/discoveries/discoveries/7"
+    for _ in range(3):
+        api.get(url, json=discovery(7, status=DiscoveryStatus.RUNNING))
+
+    with pytest.raises(WaitTimeoutError, match="Discovery 7 did not finish within 25 seconds") as excinfo:
+        client.discoveries.wait(7, interval=10, timeout=25)
+
+    assert excinfo.value.last.status is DiscoveryStatus.RUNNING
+    assert clock.sleeps == [10, 10, 5]
+
+
+@pytest.mark.parametrize(("interval", "timeout"), [(0, None), (-1, None), (10, 0)])
+def test_wait_checks_its_arguments(client: OctoxLabs, interval: float, timeout: float | None) -> None:
+    with pytest.raises(ValueError, match="must be greater than 0"):
+        client.discoveries.wait(7, interval=interval, timeout=timeout)
 
 
 # -- Queries --------------------------------------------------------------------------------------------------------

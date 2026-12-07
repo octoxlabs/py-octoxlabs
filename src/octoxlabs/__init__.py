@@ -25,6 +25,7 @@ from octoxlabs.exceptions import (
     RateLimitError,
     ScrollExpiredError,
     ServerError,
+    WaitTimeoutError,
 )
 from octoxlabs.token_cache import TokenCache
 
@@ -45,5 +46,6 @@ __all__ = [
     "ScrollExpiredError",
     "ServerError",
     "TokenCache",
+    "WaitTimeoutError",
     "__version__",
 ]

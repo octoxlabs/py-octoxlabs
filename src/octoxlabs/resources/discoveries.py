@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable, Iterator
 from typing import Any
 
 from octoxlabs._pagination import Page
+from octoxlabs.exceptions import WaitTimeoutError
 from octoxlabs.models import Discovery, DiscoveryStatus
 from octoxlabs.resources._base import (
     DEFAULT_PAGE_SIZE,
@@ -70,6 +72,40 @@ class DiscoveriesResource(ModelResource[Discovery]):
         """
         ids = list(connection_ids or [])
         return self._create({"adapterized_connections": ids} if ids else {})
+
+    def wait(self, discovery_id: int, *, interval: float = 10, timeout: float | None = None) -> Discovery:
+        """Wait for a discovery to finish, and return it.
+
+        The server pushes progress only to browser sessions, so this asks for the discovery's status every
+        ``interval`` seconds. A discovery that failed is returned too: check its ``status``.
+
+        Args:
+            discovery_id: The discovery to wait for.
+            interval: Seconds between two checks.
+            timeout: Seconds to wait at most; no limit when ``None``.
+
+        Raises:
+            WaitTimeoutError: The discovery did not finish within ``timeout``. ``last`` holds it as last seen.
+            ValueError: ``interval`` or ``timeout`` is not greater than 0.
+        """
+        if interval <= 0:
+            raise ValueError(f"interval must be greater than 0, got {interval}")
+        if timeout is not None and timeout <= 0:
+            raise ValueError(f"timeout must be greater than 0, got {timeout}")
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while True:
+            discovery = self.get(discovery_id)
+            if discovery.is_finished:
+                return discovery
+            pause = interval
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise WaitTimeoutError(
+                        f"Discovery {discovery_id} did not finish within {timeout:g} seconds", last=discovery
+                    )
+                pause = min(interval, remaining)
+            time.sleep(pause)
 
     @staticmethod
     def _filters(statuses: Iterable[DiscoveryStatus] | None, adapterized: bool | None) -> dict[str, Any]:

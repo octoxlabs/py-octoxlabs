@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - `connections.test()`: test whether a connection reaches its source, optionally with changed settings.
 - `OctoxLabs.me()`: the user an API token belongs to, with its role, groups and permissions.
+- `discoveries.wait()`: wait for a discovery to finish, checking its status at an interval, and
+  `Discovery.is_finished`. `WaitTimeoutError` when it takes longer than the given timeout.
 - `APIError.code`: the machine-readable reason the server gave, such as `session_only` for actions that need a
   browser session.
 

@@ -67,6 +67,18 @@ class ScrollExpiredError(OctoxLabsError):
     """The server dropped the scroll context because it was not continued in time."""
 
 
+class WaitTimeoutError(OctoxLabsError):
+    """A job did not finish within the time given to wait for it.
+
+    Attributes:
+        last: The job as it was last seen, still unfinished.
+    """
+
+    def __init__(self, message: str, *, last: Any) -> None:
+        super().__init__(message)
+        self.last = last
+
+
 class APIError(OctoxLabsError):
     """The API answered with an error status.
 

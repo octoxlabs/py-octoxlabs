@@ -242,6 +242,11 @@ class Discovery:
     """Whether the run fetched only selected connections."""
     raw: JSON = field(default_factory=dict, repr=False, compare=False)
 
+    @property
+    def is_finished(self) -> bool:
+        """Whether the run has ended, successfully or not: it is neither pending nor running."""
+        return self.status not in (DiscoveryStatus.PENDING, DiscoveryStatus.RUNNING)
+
     @classmethod
     def from_api(cls, data: JSON) -> Self:
         return cls(

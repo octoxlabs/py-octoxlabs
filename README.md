@@ -160,7 +160,7 @@ not continued within two minutes, which raises `ScrollExpiredError`.
 |---------------------|--------------------------------------------------------------------|
 | `octox.adapters`    | `list`, `iter`, `get`, `find(slug)`                                |
 | `octox.connections` | `list`, `iter`, `get`, `create`, `delete`, `test`                  |
-| `octox.discoveries` | `list`, `iter`, `get`, `last`, `start`                             |
+| `octox.discoveries` | `list`, `iter`, `get`, `last`, `start`, `wait`                     |
 | `octox.queries`     | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.dashboards`  | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.users`       | `list`, `iter`, `get`, `find(username)`, `create`, `update`, `delete` |
@@ -178,6 +178,10 @@ from octoxlabs.models import DiscoveryStatus
 last = octox.discoveries.last()
 if last and last.status is DiscoveryStatus.DONE:
     print(f"Discovery {last.id} finished at {last.ended_at:%Y-%m-%d %H:%M}")
+
+discovery = octox.discoveries.start()
+discovery = octox.discoveries.wait(discovery.id, interval=15, timeout=3600)
+print(discovery.status.name)  # DONE or ERROR
 
 query = octox.queries.create(name="Windows servers", text="OS.IsWindowsServer = true", inventory="device")
 octox.queries.update(query.id, description="Servers to patch first")
@@ -219,6 +223,7 @@ Every exception derives from `octoxlabs.OctoxLabsError`:
 | `APITimeoutError`       | The server did not answer in time                                            |
 | `InvalidResponseError`  | The server answered with something other than the Octox Labs API             |
 | `ScrollExpiredError`    | A scroll was not continued in time                                           |
+| `WaitTimeoutError`      | A job did not finish within the time given to `wait()`; `last` holds it      |
 | `APIError`              | The API answered with an error. Subclasses: `BadRequestError` (400), `AuthenticationError` (401, or the token was refused), `PermissionDeniedError` (403), `NotFoundError` (404), `RateLimitError` (429), `ServerError` (5xx) |
 
 `APIError` carries `status_code`, `message`, `method`, `url`, the decoded error `body`, and `code` when the server
