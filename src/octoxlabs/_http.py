@@ -147,6 +147,8 @@ class HTTPClient:
         self._access_token_expiry: float | None = None
         self._token_lock = threading.Lock()
         self._token_cache = token_cache
+        # A fast hash is enough here: API tokens are 160-bit random values, which cannot be brute-forced from the
+        # key. Slow password hashes are for secrets that people choose.
         self._cache_key = hashlib.sha256(f"{self.base_url}\n{token}".encode()).hexdigest()
 
         if verify is False:
