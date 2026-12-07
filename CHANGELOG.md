@@ -35,7 +35,7 @@ Version 1.0 is a rewrite. See [Upgrading from 0.x](README.md#upgrading-from-0x) 
 
 ### Removed
 
-- Charts and connection tests: the server does not serve them to API users.
+- Charts and connection tests: the server does not serve them to API tokens.
 - The SDK no longer silences `InsecureRequestWarning` for the whole process on import; it does so only when
   verification is turned off.
 

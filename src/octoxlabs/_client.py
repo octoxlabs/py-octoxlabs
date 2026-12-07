@@ -49,7 +49,7 @@ class OctoxLabs:
     Args:
         url: The address of the Octox Labs instance, the same one opened in the browser, such as
             ``https://octox.example.com``. The API's ``/api`` prefix is added when missing.
-        token: An API token, created for an API user under Settings → Users.
+        token: An API token, generated under Account Settings → My API Token.
         verify: Whether to verify the server's TLS certificate, or the path of the CA bundle to verify it with.
             Passing ``False`` also silences urllib3's ``InsecureRequestWarning``, since it is an explicit choice.
         timeout: Seconds to wait for the server: one number, or a ``(connect, read)`` pair.

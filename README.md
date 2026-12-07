@@ -30,13 +30,18 @@ Python 3.11 or newer is required.
 
 ## Authentication
 
-The SDK authenticates with the API token of an **API user**:
+The SDK authenticates with an API token. Every user creates their own, and the token sees what its user is
+allowed to see.
 
-1. In Octox Labs, open **Settings → Users** and click **Add User**.
-2. Choose **API User** as the user type, and create the user.
-3. Edit the user and copy its **API Token**.
+1. In Octox Labs, click your avatar at the top right and open **Account Settings**.
+2. Under **My API Token**, set the token's lifetime in days and click **Generate**.
+3. Copy the new token, shown below the button, and store it somewhere safe. It is shown only once: when you come
+   back to this page, it is no longer displayed.
 
-The API user sees what its groups allow, like any other user.
+To give a script fewer permissions than your own, create a user for it and make the token as that user:
+
+1. Open **Settings → Users** and click **Create User**. Give the user only the groups the script needs.
+2. Sign in as the new user and follow the steps above to generate its API token.
 
 ## Creating a client
 
@@ -86,6 +91,7 @@ class MyCache:
     def get(self, key: str) -> str | None: ...
     def set(self, key: str, access_token: str, expires_at: float | None) -> None: ...
     def delete(self, key: str) -> None: ...
+
 
 octox = OctoxLabs.from_env(token_cache=MyCache())
 ```
@@ -209,7 +215,7 @@ except BadRequestError as error:
     print(error.message)  # the server's reason
 ```
 
-API users cannot reach every endpoint: some are reserved for interactive users and answer
+API tokens cannot reach every endpoint: some are reserved for users signed in to the web interface and answer
 `PermissionDeniedError`.
 
 ## Logging
@@ -251,7 +257,7 @@ Version 1.0 is a rewrite with a new interface. The main changes:
 | `discovery_id=` / `discovery=` arguments               | `discovery_id=`                                                     |
 | `NoDiscoveryError`, `NotFound`, `CantCreate`, …        | `None` results, `NotFoundError`, `APIError` subclasses              |
 
-Charts and connection tests were removed: the server does not serve them to API users.
+Charts and connection tests were removed: the server does not serve them to API tokens.
 
 ## Contributing
 
