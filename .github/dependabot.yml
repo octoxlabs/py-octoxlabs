@@ -1,0 +1,10 @@
+# Python dependencies are open ranges and CI installs their latest releases, so only the pinned actions need updates.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

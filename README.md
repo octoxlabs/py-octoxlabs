@@ -259,6 +259,10 @@ Version 1.0 is a rewrite with a new interface. The main changes:
 
 Charts and connection tests were removed: the server does not serve them to API tokens.
 
+## Security
+
+Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).

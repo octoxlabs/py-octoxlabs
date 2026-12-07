@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in the SDK does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste API tokens, access tokens or customer data. Redact them from logs and tracebacks.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Code to reproduce it
+      description: The smallest piece of code that shows the problem.
+      render: python
+  - type: textarea
+    id: traceback
+    attributes:
+      label: Traceback or log
+      description: Debug logs help; turn them on with `logging.getLogger("octoxlabs").setLevel(logging.DEBUG)`.
+      render: text
+  - type: input
+    id: sdk-version
+    attributes:
+      label: SDK version
+      description: The output of `python -c "import octoxlabs; print(octoxlabs.__version__)"`.
+    validations:
+      required: true
+  - type: input
+    id: python-version
+    attributes:
+      label: Python version and operating system
+      placeholder: Python 3.13 on Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: platform-version
+    attributes:
+      label: Octox Labs version
+      description: The version of the Octox Labs instance, if you know it.
