@@ -1,43 +1,110 @@
-[tool.black]
-line-length = 119
-target-version = ['py38']
-quiet = true
-exclude='''
-/(
-    \.git
-  | \.hg
-  | \.tox
-  | \.venv
-  | _build
-  | buck-out
-  | build
-  | dist
-)/
-'''
-
 [build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
-
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
 
 [project]
 name = "octoxlabs"
-version = "0.6.0"
-authors = [
-  { name="Octox Labs Development Team", email="development@octoxlabs.com" },
-]
-description = "py-octoxlabs is an API client for Octox Labs Cyber Security Asset Management platform on python programming language."
+dynamic = ["version"]
+description = "Python SDK for the Octox Labs Cyber Asset Attack Surface Management platform."
 readme = "README.md"
-license = { file="LICENSE" }
-requires-python = ">=3.7"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Octox Labs Development Team", email = "development@octoxlabs.com" }]
+requires-python = ">=3.11"
+dependencies = ["requests>=2.32,<3"]
+keywords = ["octoxlabs", "caasm", "asset-management", "security", "sdk", "api-client"]
 classifiers = [
-    "Programming Language :: Python :: 3",
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
     "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Security",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
 ]
-dependencies = [
-    "requests",
-    "urllib3"
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=2.4",
+    "pre-commit>=4.7",
+    "pytest>=9.2",
+    "pytest-cov>=7.1",
+    "responses>=0.26",
+    "ruff>=0.17",
+    "types-requests>=2.33",
 ]
 
 [project.urls]
-"Homepage" = "https://github.com/octoxlabs/py-octoxlabs"
+Homepage = "https://github.com/octoxlabs/py-octoxlabs"
+Source = "https://github.com/octoxlabs/py-octoxlabs"
+Issues = "https://github.com/octoxlabs/py-octoxlabs/issues"
+Changelog = "https://github.com/octoxlabs/py-octoxlabs/blob/main/CHANGELOG.md"
+
+[tool.hatch.version]
+path = "src/octoxlabs/_version.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src/octoxlabs", "tests", "CHANGELOG.md", "README.md", "LICENSE"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/octoxlabs"]
+
+[tool.ruff]
+line-length = 119
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "N",        # pep8-naming
+    "C4",       # comprehensions
+    "SIM",      # simplify
+    "RET",      # return
+    "PT",       # pytest style
+    "PIE",
+    "PERF",
+    "RUF",
+    "S",        # bandit
+    "T20",      # no print
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+"examples/**" = ["T20"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["octoxlabs"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["octoxlabs"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@overload"]

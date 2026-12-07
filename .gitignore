@@ -1,23 +1,28 @@
-# jetbrains
-.idea/
-
-# virtualenv
+# Virtual environments
+.venv/
 venv/
 
-# manual tests
-example.py
-
-# python
+# Python
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
 
-# pytest
-.pytest_cache/
-htmlcov/
-coverage.xml
-.coverage
-
-# pypi
+# Packaging
+build/
 dist/
-src/octoxlabs.egg-info/
+*.egg-info/
+
+# Tooling caches
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Coverage
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Editors
+.idea/
+.vscode/
+.DS_Store

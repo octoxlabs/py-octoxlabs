@@ -1,0 +1,280 @@
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import logging
+import platform
+import threading
+import time
+import warnings
+from typing import Any, Final
+from urllib.parse import urlsplit, urlunsplit
+
+import requests
+import urllib3
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+from octoxlabs._version import __version__
+from octoxlabs.exceptions import (
+    APIConnectionError,
+    APITimeoutError,
+    AuthenticationError,
+    ConfigurationError,
+    InvalidResponseError,
+    error_class_for_status,
+)
+
+__all__ = ["DEFAULT_TIMEOUT", "HTTPClient", "Timeout", "normalize_base_url"]
+
+logger = logging.getLogger("octoxlabs")
+
+Timeout = float | tuple[float, float]
+"""Seconds to wait: one number for both connecting and reading, or a ``(connect, read)`` pair."""
+
+DEFAULT_TIMEOUT: Final[tuple[float, float]] = (10.0, 60.0)
+DEFAULT_MAX_RETRIES: Final = 2
+
+API_PREFIX: Final = "/api"
+TOKEN_EXCHANGE_PATH: Final = "/api/token/token"  # noqa: S105 - an endpoint, not a secret
+# Renew the access token this many seconds before it expires, so a request never carries a token that runs out
+# on its way to the server.
+TOKEN_EXPIRY_MARGIN: Final = 60.0
+RETRY_STATUSES: Final = frozenset({502, 503, 504})
+# Only requests that are safe to send twice are retried. Searches are POSTs and are not retried.
+RETRY_METHODS: Final = frozenset({"GET", "HEAD", "OPTIONS"})
+ERROR_TEXT_LIMIT: Final = 500
+
+
+def normalize_base_url(url: str) -> str:
+    """Turn the address of an Octox Labs instance into the base URL of its API.
+
+    The API is served under ``/api`` on the same address as the web interface. The prefix is appended unless the
+    URL already ends with it, and trailing slashes are dropped, so ``https://octox.example.com``,
+    ``https://octox.example.com/`` and ``https://octox.example.com/api`` all give ``https://octox.example.com/api``.
+
+    Raises:
+        ConfigurationError: The URL has no ``http``/``https`` scheme or host, or carries a query or fragment.
+    """
+    parts = urlsplit(url.strip())
+    if parts.scheme not in ("https", "http") or not parts.netloc:
+        raise ConfigurationError(
+            f"Invalid Octox Labs URL {url!r}: expected the address of the instance, such as https://octox.example.com"
+        )
+    if parts.query or parts.fragment:
+        raise ConfigurationError(f"Invalid Octox Labs URL {url!r}: it must not contain a query or fragment")
+    path = parts.path.rstrip("/")
+    if not path.endswith(API_PREFIX):
+        path += API_PREFIX
+    return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+
+
+def _token_expiry(access_token: str) -> float | None:
+    """Read the ``exp`` claim of a JWT without verifying it; the server verifies. ``None`` when unreadable."""
+    try:
+        payload = access_token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        return float(claims["exp"])
+    except (IndexError, ValueError, KeyError, TypeError, binascii.Error):
+        return None
+
+
+def _default_user_agent() -> str:
+    return f"py-octoxlabs/{__version__} python-requests/{requests.__version__} Python/{platform.python_version()}"
+
+
+def _error_message(response: requests.Response, body: Any) -> str:
+    if isinstance(body, dict) and "detail" in body:
+        return str(body["detail"])
+    if isinstance(body, dict | list):
+        return json.dumps(body, ensure_ascii=False)
+    return response.reason or f"HTTP {response.status_code}"
+
+
+def _decode_body(response: requests.Response) -> Any:
+    """The JSON body of a response, or its text (trimmed) when it is not JSON."""
+    try:
+        return response.json()
+    except ValueError:
+        return response.text[:ERROR_TEXT_LIMIT] or None
+
+
+class HTTPClient:
+    """Sends requests to the Octox Labs API and turns failures into SDK exceptions.
+
+    Authentication: the API token is exchanged at ``/api/token/token`` for a short-lived access token (a JWT),
+    which is sent as ``Authorization: Bearer``. The exchange happens on the first request, not on construction,
+    and again shortly before the access token expires. A request refused with 401 is retried once with a fresh
+    access token; such a request was refused before the server acted on it, so sending it again is safe.
+    """
+
+    def __init__(
+        self,
+        *,
+        url: str,
+        token: str,
+        verify: bool | str = True,
+        timeout: Timeout = DEFAULT_TIMEOUT,
+        proxy: str | None = None,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        user_agent: str | None = None,
+    ) -> None:
+        if not token:
+            raise ConfigurationError("An API token is required")
+        self.base_url = normalize_base_url(url)
+        self.timeout = timeout
+        self._token = token
+        self._access_token: str | None = None
+        self._access_token_expiry: float | None = None
+        self._token_lock = threading.Lock()
+
+        if verify is False:
+            # Turning verification off is the caller's explicit choice; do not warn about it on every request.
+            warnings.filterwarnings("ignore", category=urllib3.exceptions.InsecureRequestWarning)
+
+        self._session = requests.Session()
+        self._session.verify = verify
+        if proxy:
+            self._session.proxies = {"https": proxy, "http": proxy}
+        self._session.headers.update(
+            {
+                "Accept": "application/json",
+                "User-Agent": f"{user_agent} {_default_user_agent()}" if user_agent else _default_user_agent(),
+            }
+        )
+        retry = Retry(
+            total=max_retries,
+            backoff_factor=0.5,
+            status_forcelist=RETRY_STATUSES,
+            allowed_methods=RETRY_METHODS,
+            respect_retry_after_header=True,
+            raise_on_status=False,
+        )
+        adapter = HTTPAdapter(max_retries=retry)
+        self._session.mount("https://", adapter)
+        self._session.mount("http://", adapter)
+
+    def close(self) -> None:
+        """Close the pooled connections."""
+        self._session.close()
+
+    # -- Requests ---------------------------------------------------------------------------------------------
+
+    def get(self, path: str, *, params: dict[str, Any] | None = None) -> Any:
+        return self.request("GET", path, params=params)
+
+    def post(self, path: str, *, json: Any = None) -> Any:
+        return self.request("POST", path, json=json)
+
+    def put(self, path: str, *, json: Any = None) -> Any:
+        return self.request("PUT", path, json=json)
+
+    def patch(self, path: str, *, json: Any = None) -> Any:
+        return self.request("PATCH", path, json=json)
+
+    def delete(self, path: str) -> Any:
+        return self.request("DELETE", path)
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: Any = None,
+        authenticated: bool = True,
+    ) -> Any:
+        """Send a request and return its decoded JSON body, or ``None`` when the body is empty.
+
+        Args:
+            method: The HTTP method.
+            path: The endpoint path below the API base URL, starting with ``/``.
+            params: Query parameters; parameters whose value is ``None`` are left out.
+            json: The JSON request body.
+            authenticated: Whether to send the access token.
+        """
+        url = f"{self.base_url}{path}"
+        response = self._send(method, url, params=params, json=json, authenticated=authenticated)
+        if response.status_code == 401 and authenticated:
+            logger.debug("Access token refused; exchanging the API token again")
+            self._invalidate_access_token()
+            response = self._send(method, url, params=params, json=json, authenticated=True)
+        return self._handle(response, method, url)
+
+    def _send(
+        self, method: str, url: str, *, params: dict[str, Any] | None, json: Any, authenticated: bool
+    ) -> requests.Response:
+        headers = {"Authorization": f"Bearer {self._get_access_token()}"} if authenticated else None
+        started = time.monotonic()
+        try:
+            response = self._session.request(
+                method, url, params=params, json=json, headers=headers, timeout=self.timeout
+            )
+        except requests.Timeout as exc:
+            raise APITimeoutError(f"{method} {url} timed out after {self.timeout} seconds") from exc
+        except requests.exceptions.SSLError as exc:
+            raise APIConnectionError(
+                f"TLS verification failed for {url}: {exc}. Provide the CA bundle that signed the server's "
+                "certificate with verify='/path/to/ca.pem', or disable verification with verify=False."
+            ) from exc
+        except requests.RequestException as exc:
+            raise APIConnectionError(f"Could not reach {url}: {exc}") from exc
+        logger.debug(
+            "%s %s -> %s (%.0f ms)", method, response.url, response.status_code, (time.monotonic() - started) * 1000
+        )
+        return response
+
+    def _handle(self, response: requests.Response, method: str, url: str) -> Any:
+        if response.status_code >= 400:
+            body = _decode_body(response)
+            error_class = error_class_for_status(response.status_code)
+            raise error_class(
+                _error_message(response, body), status_code=response.status_code, method=method, url=url, body=body
+            )
+        if not response.content:
+            return None
+        try:
+            return response.json()
+        except ValueError as exc:
+            content_type = response.headers.get("Content-Type", "unknown content type")
+            raise InvalidResponseError(
+                f"{method} {url} answered {response.status_code} with {content_type} instead of JSON. "
+                "Check that the URL is the address of an Octox Labs instance."
+            ) from exc
+
+    # -- Access token -----------------------------------------------------------------------------------------
+
+    def _get_access_token(self) -> str:
+        with self._token_lock:
+            if self._access_token is None or self._access_token_expiring():
+                self._access_token, self._access_token_expiry = self._exchange_token()
+            return self._access_token
+
+    def _access_token_expiring(self) -> bool:
+        if self._access_token_expiry is None:
+            return False
+        return time.time() >= self._access_token_expiry - TOKEN_EXPIRY_MARGIN
+
+    def _invalidate_access_token(self) -> None:
+        with self._token_lock:
+            self._access_token = None
+            self._access_token_expiry = None
+
+    def _exchange_token(self) -> tuple[str, float | None]:
+        url = f"{self.base_url}{TOKEN_EXCHANGE_PATH}"
+        response = self._send("POST", url, params=None, json={"token": self._token}, authenticated=False)
+        if response.status_code in (401, 403):
+            body = _decode_body(response)
+            raise AuthenticationError(
+                f"The API token was refused: {_error_message(response, body)}",
+                status_code=response.status_code,
+                method="POST",
+                url=url,
+                body=body,
+            )
+        data = self._handle(response, "POST", url)
+        access = data.get("access") if isinstance(data, dict) else None
+        if not isinstance(access, str) or not access:
+            raise InvalidResponseError(f"POST {url} did not return an access token")
+        return access, _token_expiry(access)

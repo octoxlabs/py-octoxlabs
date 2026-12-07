@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from types import TracebackType
+from typing import Final, Self
+
+from octoxlabs._http import DEFAULT_MAX_RETRIES, DEFAULT_TIMEOUT, HTTPClient, Timeout
+from octoxlabs.exceptions import ConfigurationError
+
+__all__ = ["ENV_TOKEN", "ENV_URL", "ENV_VERIFY_SSL", "OctoxLabs"]
+
+ENV_URL: Final = "OCTOXLABS_URL"
+ENV_TOKEN: Final = "OCTOXLABS_TOKEN"  # noqa: S105 - a variable name, not a secret
+ENV_VERIFY_SSL: Final = "OCTOXLABS_VERIFY_SSL"
+
+_TRUE: Final = frozenset({"1", "true", "yes", "on"})
+_FALSE: Final = frozenset({"0", "false", "no", "off"})
+
+
+def _parse_bool(name: str, value: str) -> bool:
+    normalized = value.strip().lower()
+    if normalized in _TRUE:
+        return True
+    if normalized in _FALSE:
+        return False
+    raise ConfigurationError(f"{name} must be true or false, got {value!r}")
+
+
+class OctoxLabs:
+    """Client for the Octox Labs API.
+
+    Creating a client does not contact the server; the first request does.
+
+    Args:
+        url: The address of the Octox Labs instance, the same one opened in the browser, such as
+            ``https://octox.example.com``. The API's ``/api`` prefix is added when missing.
+        token: An API token, created for an API user under Settings → Users.
+        verify: Whether to verify the server's TLS certificate, or the path of the CA bundle to verify it with.
+            Passing ``False`` also silences urllib3's ``InsecureRequestWarning``, since it is an explicit choice.
+        timeout: Seconds to wait for the server: one number, or a ``(connect, read)`` pair.
+        proxy: The URL of an HTTP(S) proxy. The standard ``HTTPS_PROXY`` variables are honored without it.
+        max_retries: How many times a ``GET`` is retried after a connection failure or a 502/503/504.
+        user_agent: A product token, such as ``my-tool/1.2``, sent ahead of the SDK's own ``User-Agent``.
+
+    The client holds a connection pool; close it with :meth:`close`, or use it as a context manager::
+
+        with OctoxLabs.from_env() as octox:
+            octox.ping()
+    """
+
+    def __init__(
+        self,
+        url: str,
+        token: str,
+        *,
+        verify: bool | str = True,
+        timeout: Timeout = DEFAULT_TIMEOUT,
+        proxy: str | None = None,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        user_agent: str | None = None,
+    ) -> None:
+        self._http = HTTPClient(
+            url=url,
+            token=token,
+            verify=verify,
+            timeout=timeout,
+            proxy=proxy,
+            max_retries=max_retries,
+            user_agent=user_agent,
+        )
+
+    @classmethod
+    def from_env(
+        cls,
+        *,
+        timeout: Timeout = DEFAULT_TIMEOUT,
+        proxy: str | None = None,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        user_agent: str | None = None,
+        environ: Mapping[str, str] | None = None,
+    ) -> Self:
+        """Create a client from environment variables.
+
+        ``OCTOXLABS_URL`` and ``OCTOXLABS_TOKEN`` are required. ``OCTOXLABS_VERIFY_SSL`` is optional and defaults
+        to ``true``; set it to ``false`` to skip TLS verification.
+
+        Args:
+            environ: The variables to read instead of :data:`os.environ`.
+
+        Raises:
+            ConfigurationError: A required variable is missing or a value is invalid.
+        """
+        env = os.environ if environ is None else environ
+        missing = [name for name in (ENV_URL, ENV_TOKEN) if not env.get(name)]
+        if missing:
+            raise ConfigurationError(f"Missing environment variable(s): {', '.join(missing)}")
+        verify_ssl = env.get(ENV_VERIFY_SSL, "")
+        return cls(
+            url=env[ENV_URL],
+            token=env[ENV_TOKEN],
+            verify=_parse_bool(ENV_VERIFY_SSL, verify_ssl) if verify_ssl.strip() else True,
+            timeout=timeout,
+            proxy=proxy,
+            max_retries=max_retries,
+            user_agent=user_agent,
+        )
+
+    @property
+    def base_url(self) -> str:
+        """The base URL of the API, with its ``/api`` prefix."""
+        return self._http.base_url
+
+    def ping(self) -> bool:
+        """Check that the API is reachable and the token is accepted.
+
+        Returns:
+            ``True`` when the server answers the ping.
+
+        Raises:
+            AuthenticationError: The token was refused.
+            APIConnectionError: The server could not be reached.
+        """
+        data = self._http.get("/api/ping")
+        return isinstance(data, dict) and data.get("pong") == "ok"
+
+    def close(self) -> None:
+        """Close the client's connection pool."""
+        self._http.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, traceback: TracebackType | None
+    ) -> None:
+        self.close()
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(url={self.base_url!r})"

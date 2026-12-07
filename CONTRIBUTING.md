@@ -1,43 +1,46 @@
-# py-octoxlabs Development and Contribution
+# Contributing to py-octoxlabs
 
-1. Open issue in [https://github.com/octoxlabs/py-octoxlabs/issues/new](https://github.com/octoxlabs/py-octoxlabs/issues/new)
-2. Clone this repository *command1
-3. Create new branch with your issue id *command2
-4. Install Requirements *command3
-5. Make your changes
-6. Write your tests
-7. Install pre-commit *command4
-8. Commit and push your changes *command5
-9. Create new pull request in [https://github.com/octoxlabs/py-octoxlabs/pulls](https://github.com/octoxlabs/py-octoxlabs/pulls)
+Thanks for helping improve the SDK. Bug reports and pull requests are welcome on
+[GitHub](https://github.com/octoxlabs/py-octoxlabs).
 
+## Development setup
 
-## Commands
-### command1
+The SDK supports Python 3.11 and newer; develop on the newest release.
+
 ```shell
 git clone git@github.com:octoxlabs/py-octoxlabs.git
-```
-
-### command2
-```shell
-git checkout -b feature-#<issue-id>
-# or
-git checkout -b hotfix-#<issue-id>
-```
-
-### command3
-```shell
-pip install -r requirements/development.txt
-```
-
-### command4
-```shell
+cd py-octoxlabs
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e '.[dev]'
 pre-commit install
 ```
 
-### command5
+## Checks
+
+Every pull request runs the same checks as below, on Python 3.11 to 3.14:
+
 ```shell
-git add .
-pre-commit run  # check pre-commit
-git commit -m "added changes #<issue-id>"
-git push origin feature-#<issue-id>
+ruff check .            # lint
+ruff format .           # format
+mypy                    # type check (strict)
+pytest --cov            # tests; coverage must stay at or above 95%
 ```
+
+Tests never reach a real server: HTTP is mocked with [responses](https://github.com/getsentry/responses).
+
+## Pull requests
+
+1. Open an issue first for anything beyond a small fix, so the change can be discussed.
+2. Keep a pull request to one change, with tests for it.
+3. Add a line to the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md) for anything users would notice.
+4. Public functions and classes need type hints and a docstring.
+
+## Releasing
+
+Maintainers release from GitHub:
+
+1. Set the version in `src/octoxlabs/_version.py` and move the `Unreleased` changelog entries under it.
+2. Merge to `main`.
+3. Publish a GitHub release tagged `v<version>`, such as `v1.0.0`. The release workflow builds the package and
+   publishes it to PyPI through Trusted Publishing.

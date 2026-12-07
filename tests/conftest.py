@@ -1,72 +1,51 @@
-# Standard Library
-import json
+from __future__ import annotations
 
-# Third Party
+import base64
+import json
+import time
+from collections.abc import Iterator
+
 import pytest
 import responses
 
-# Octoxlabs
 from octoxlabs import OctoxLabs
-from octoxlabs.service import OctoxLabsService
 
-# Tests
-from tests.factories.user_factory import UserFactory
-from tests.factories.discovery_factory import DiscoveryFactory
-from tests.factories.company_factory import DomainFactory, CompanyFactory
-from tests.factories.adapter_factory import AdapterFactory, ConnectionFactory
+INSTANCE_URL = "https://octox.test"
+BASE_URL = "https://octox.test/api"
+TOKEN_URL = f"{BASE_URL}/api/token/token"
+API_TOKEN = "api-token"
 
 
-@pytest.fixture()
-def mock_response():
-    with responses.RequestsMock() as rsps:
-        yield rsps
+def make_jwt(*, expires_in: float = 3600, claims: dict[str, object] | None = None) -> str:
+    """Build an unsigned JWT; the SDK only reads its claims."""
+
+    def encode(part: dict[str, object]) -> str:
+        return base64.urlsafe_b64encode(json.dumps(part).encode()).rstrip(b"=").decode()
+
+    payload = {"exp": int(time.time() + expires_in), **(claims or {})}
+    return f"{encode({'alg': 'HS256', 'typ': 'JWT'})}.{encode(payload)}.signature"
 
 
-@pytest.fixture()
-def octoxlabs_service(mock_response):
-    mock_response.add(
-        method=responses.POST,
-        url="https://octoxlabs.test:8443/api/token/token",
-        body=json.dumps({"access": "api-token"}),
-    )
-    return OctoxLabsService(ip="octoxlabs.test", token="octoxlabs")
+@pytest.fixture
+def mocked() -> Iterator[responses.RequestsMock]:
+    """Mock every HTTP request; an unexpected request fails the test, and so does an expected one never sent."""
+    with responses.RequestsMock(assert_all_requests_are_fired=True) as mock:
+        yield mock
 
 
-@pytest.fixture()
-def octoxlabs_client(mock_response):
-    mock_response.add(
-        method=responses.POST,
-        url="https://octoxlabs.service:8443/api/token/token",
-        body=json.dumps({"access": "api-token"}),
-    )
-    return OctoxLabs(ip="octoxlabs.service", token="octoxlabs")
+@pytest.fixture
+def access_token() -> str:
+    return make_jwt()
 
 
-@pytest.fixture()
-def adapter_factory():
-    return AdapterFactory
+@pytest.fixture
+def api(mocked: responses.RequestsMock, access_token: str) -> responses.RequestsMock:
+    """``mocked``, with the token exchange answered once."""
+    mocked.post(TOKEN_URL, json={"access": access_token}, status=201)
+    return mocked
 
 
-@pytest.fixture()
-def connection_factory():
-    return ConnectionFactory
-
-
-@pytest.fixture()
-def discovery_factory():
-    return DiscoveryFactory
-
-
-@pytest.fixture()
-def company_factory():
-    return CompanyFactory
-
-
-@pytest.fixture()
-def domain_factory():
-    return DomainFactory
-
-
-@pytest.fixture()
-def user_factory():
-    return UserFactory
+@pytest.fixture
+def client() -> Iterator[OctoxLabs]:
+    with OctoxLabs(url=INSTANCE_URL, token=API_TOKEN) as octox:
+        yield octox
