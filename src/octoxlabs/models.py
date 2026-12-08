@@ -10,7 +10,7 @@ the field map of each installation, so they are returned as plain dictionaries.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from enum import IntEnum, StrEnum
 from typing import Any, Self
 
@@ -24,16 +24,22 @@ __all__ = [
     "Dashboard",
     "DeviceRelation",
     "Discovery",
+    "DiscoverySchedule",
     "DiscoveryStatus",
     "Domain",
     "FieldInfo",
     "Group",
     "Inventory",
+    "LdapConfiguration",
+    "License",
     "MergeRecommendation",
     "NamedRef",
     "Note",
     "Permission",
     "Query",
+    "SmtpConfiguration",
+    "SyslogConfiguration",
+    "SystemInfo",
     "Tag",
     "User",
 ]
@@ -651,5 +657,231 @@ class MergeRecommendation:
             keys=[str(key) for key in data.get("key") or []],
             key_types=[str(kind) for kind in data.get("type") or []],
             is_merged=bool(data.get("is_merged")),
+            raw=data,
+        )
+
+
+# -- Settings -------------------------------------------------------------------------------------------------------
+
+
+def _float(value: Any) -> float | None:
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+def _int(value: Any) -> int | None:
+    return int(value) if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _section(data: JSON, key: str) -> JSON:
+    value = data.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SystemInfo:
+    """The state of the server and its Elasticsearch cluster. ``raw`` has every figure the server sends."""
+
+    version: str
+    hostname: str
+    processor: str
+    uptime: timedelta | None
+    cpu_count: int | None
+    cpu_usage: float | None
+    """Percent, averaged over the cores."""
+    memory_total: str
+    """A size as the server words it, such as ``15.43 GB``; like the other sizes."""
+    memory_usage: float | None
+    """Percent."""
+    disk_total: str
+    disk_usage: float | None
+    """Percent of the disk in use."""
+    disk_limit: float | None
+    """The percent of disk use at which the platform stops taking in data."""
+    elasticsearch_status: str | None
+    """``green``, ``yellow`` or ``red``; ``None`` when the cluster could not be reached."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        system, cpu, memory, disk = (_section(data, key) for key in ("system", "cpu", "memory", "disk"))
+        uptime = _section(_section(data, "boot"), "uptime")
+        health = _section(_section(data, "elasticsearch"), "cluster_health")
+        return cls(
+            version=str(system.get("version") or ""),
+            hostname=str(system.get("name") or ""),
+            processor=str(system.get("processor") or ""),
+            uptime=timedelta(
+                days=uptime.get("days", 0),
+                hours=uptime.get("hours", 0),
+                minutes=uptime.get("minutes", 0),
+                seconds=uptime.get("seconds", 0),
+            )
+            if uptime
+            else None,
+            cpu_count=_int(cpu.get("virtual_count")),
+            cpu_usage=_float(cpu.get("total_usage")),
+            memory_total=str(memory.get("total") or ""),
+            memory_usage=_float(memory.get("percentage")),
+            disk_total=str(disk.get("total") or ""),
+            disk_usage=_float(disk.get("used_percentage")),
+            disk_limit=_float(disk.get("limit_percentage")),
+            elasticsearch_status=health.get("status") or None,
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class License:
+    """The license of the installation: what it allows, and until when."""
+
+    license_type: str | None
+    modules: list[str]
+    """The parts of the platform the license opens, such as ``devices`` and ``case_management``."""
+    starts_at: datetime | None
+    ends_at: datetime | None
+    remaining_days: int | None
+    company_count: int | None
+    """How many companies a multi-tenant installation may have."""
+    is_active: bool
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+    """The response without the license text and its key, which are kept out of programs' hands."""
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            license_type=data.get("license_type") or None,
+            modules=_str_list(data.get("modules")),
+            starts_at=_datetime(data.get("start_time")),
+            ends_at=_datetime(data.get("end_time")),
+            remaining_days=_int(data.get("remaining_days")),
+            company_count=_int(data.get("company_count")),
+            is_active=bool(data.get("is_active")),
+            raw={key: value for key, value in data.items() if key not in ("key", "license", "new_license")},
+        )
+
+
+EVERY_DAY: tuple[int, ...] = tuple(range(7))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiscoverySchedule:
+    """When a full discovery runs: at a time of day, or every so many minutes or hours, on some days of the week."""
+
+    id: int
+    days: list[int]
+    """Days of the week, 0 for Sunday to 6 for Saturday."""
+    at: time | None
+    """The time of day, in the server's time zone; ``None`` when the schedule runs at an interval."""
+    every: timedelta | None
+    """The interval; ``None`` when the schedule runs at a time of day."""
+    enabled: bool
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        days = str(data.get("days") or "*")
+        interval, interval_type = _int(data.get("interval")), data.get("interval_type")
+        every = None
+        if interval and interval_type in ("hour", "minute"):
+            every = timedelta(**{f"{interval_type}s": interval})
+        start = data.get("start_time")
+        return cls(
+            id=data["id"],
+            days=list(EVERY_DAY) if days == "*" else [int(day) for day in days.split(",") if day.strip().isdigit()],
+            at=time.fromisoformat(start) if isinstance(start, str) and start and every is None else None,
+            every=every,
+            enabled=bool(data.get("enabled")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LdapConfiguration:
+    """How users sign in with their directory password."""
+
+    id: int
+    host: str | None
+    """The directory server; ``None`` for users who may not see the LDAP configuration."""
+    port: int | None
+    domain: str
+    authentication_type: str | None
+    """``auto``, ``ntlm`` or ``simple``."""
+    use_ssl: bool
+    has_certificate: bool
+    use_upn: bool
+    group_check_enabled: bool
+    auto_register: bool
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            host=data.get("ip") if "ip" in data else None,
+            port=_int(data.get("port")),
+            domain=str(data.get("domain") or ""),
+            authentication_type=data.get("authentication_type"),
+            use_ssl=bool(data.get("use_ssl")),
+            has_certificate=bool(data.get("certificate_file")),
+            use_upn=bool(data.get("use_upn")),
+            group_check_enabled=bool(data.get("group_check_enabled")),
+            auto_register=bool(data.get("auto_register")),
+            raw=data,
+        )
+
+
+MASKED_PASSWORD = "*" * 10
+"""What the server sends in place of a stored password, and takes back as "keep the stored one"."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SmtpConfiguration:
+    """The mail server the platform sends notifications and reports through."""
+
+    host: str
+    port: int | None
+    sender: str
+    username: str
+    has_password: bool
+    use_tls: bool
+    last_check_ok: bool
+    """Whether the last test mail went out."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            host=str(data.get("smtp_host") or ""),
+            port=_int(data.get("smtp_port")),
+            sender=str(data.get("smtp_sender") or ""),
+            username=str(data.get("smtp_username") or ""),
+            has_password=bool(data.get("smtp_password")),
+            use_tls=bool(data.get("smtp_use_tls")),
+            last_check_ok=bool(data.get("last_check")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SyslogConfiguration:
+    """The syslog server the platform sends its activity to."""
+
+    host: str
+    """Empty when syslog is off."""
+    port: int | None
+    protocol: str
+    """``udp`` or ``tcp``."""
+    send_user_activities: bool
+    send_discovery_logs: bool
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            host=str(data.get("host") or ""),
+            port=_int(data.get("port")),
+            protocol=str(data.get("protocol") or ""),
+            send_user_activities=bool(data.get("send_user_activities")),
+            send_discovery_logs=bool(data.get("send_discovery_logs")),
             raw=data,
         )

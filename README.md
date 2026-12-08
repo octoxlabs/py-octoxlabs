@@ -209,6 +209,13 @@ octox.device_relations.delete(relation.id)
 | `octox.permissions` | `list`, `iter`                                                     |
 | `octox.companies`   | `list`, `iter`, `get`, `find(name)`                                |
 | `octox.domains`     | `list`, `iter`, `get`, `find(domain)`                              |
+| `octox.system`      | `info`                                                             |
+| `octox.license`     | `get`, `apply`                                                     |
+| `octox.discovery_schedules` | `list`, `iter`, `get`, `create`, `update`, `delete`        |
+| `octox.advanced_configuration` | `get`, `update`                                         |
+| `octox.ldap_configuration` | `get`                                                       |
+| `octox.smtp`        | `get`, `update`, `test`                                            |
+| `octox.syslog`      | `get`, `update`, `test`                                            |
 
 `users`, `groups` and `permissions` manage the platform's user accounts, not the user inventory. `companies` and
 `domains` list tenants and are available only on the root company's address.
@@ -241,6 +248,23 @@ print("reachable" if result.ok else f"failed: {result.message}")
 records the result as the connection's status. Pass `options={"host": "dc02"}` to change settings before testing;
 without it the saved settings stay as they are. A source that cannot be reached is a result with `ok` set to
 `False`, not an exception.
+
+Settings are single records, changed one field at a time:
+
+```python
+from datetime import time, timedelta
+
+octox.discovery_schedules.create(at=time(4), days=[1, 2, 3, 4, 5])  # 0 is Sunday
+octox.discovery_schedules.create(every=timedelta(hours=6))
+octox.advanced_configuration.update({"log_keep_days": 30})
+octox.syslog.update(host="logs.example.com", protocol="tcp")
+octox.smtp.test(["soc@example.com"])
+print(octox.license.get().remaining_days, octox.system.info().disk_usage)
+```
+
+`smtp.update()` keeps the stored password unless one is given, even when the host changes: give it again when
+pointing the platform at another mail server. `smtp.test()` sends a test mail with the stored settings. The license
+model leaves out the license text and its key.
 
 `octox.me()` returns the user the API token belongs to, with the role, groups and permissions the token acts with.
 

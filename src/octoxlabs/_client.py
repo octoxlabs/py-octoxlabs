@@ -10,18 +10,25 @@ from octoxlabs.exceptions import ConfigurationError
 from octoxlabs.models import CurrentUser
 from octoxlabs.resources import (
     AdaptersResource,
+    AdvancedConfigurationResource,
     CompaniesResource,
     ConnectionsResource,
     DashboardsResource,
     DeviceRelationsResource,
     DiscoveriesResource,
+    DiscoverySchedulesResource,
     DomainsResource,
     GroupsResource,
     InventoryNamespace,
+    LdapConfigurationResource,
+    LicenseResource,
     MergeRecommendationsResource,
     NotesResource,
     PermissionsResource,
     QueriesResource,
+    SmtpResource,
+    SyslogResource,
+    SystemResource,
     TagsResource,
     UsersResource,
 )
@@ -86,6 +93,13 @@ class OctoxLabs:
         permissions: Permissions that can be granted to groups.
         companies: Tenants of a multi-tenant installation.
         domains: Domain names of the tenants.
+        system: The server's version and load, and its Elasticsearch cluster's state.
+        license: The installation's license.
+        discovery_schedules: When full discoveries run on their own.
+        advanced_configuration: Retention, merge recommendations, sign-in rules and other switches.
+        ldap_configuration: Sign-in with directory passwords; read-only.
+        smtp: The mail server the platform sends through.
+        syslog: The syslog server the platform sends its activity to.
     """
 
     def __init__(
@@ -125,6 +139,13 @@ class OctoxLabs:
         self.permissions = PermissionsResource(self._http)
         self.companies = CompaniesResource(self._http)
         self.domains = DomainsResource(self._http)
+        self.system = SystemResource(self._http)
+        self.license = LicenseResource(self._http)
+        self.discovery_schedules = DiscoverySchedulesResource(self._http)
+        self.advanced_configuration = AdvancedConfigurationResource(self._http)
+        self.ldap_configuration = LdapConfigurationResource(self._http)
+        self.smtp = SmtpResource(self._http)
+        self.syslog = SyslogResource(self._http)
 
     @classmethod
     def from_env(

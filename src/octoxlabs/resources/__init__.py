@@ -2,6 +2,15 @@
 
 from octoxlabs.resources.adapters import AdaptersResource, ConnectionsResource
 from octoxlabs.resources.companies import CompaniesResource, DomainsResource
+from octoxlabs.resources.configurations import (
+    AdvancedConfigurationResource,
+    DiscoverySchedulesResource,
+    LdapConfigurationResource,
+    LicenseResource,
+    SmtpResource,
+    SyslogResource,
+    SystemResource,
+)
 from octoxlabs.resources.contexts import NotesResource, TagsResource
 from octoxlabs.resources.dashboards import DashboardsResource
 from octoxlabs.resources.devices import DeviceRelationsResource, MergeRecommendationsResource
@@ -12,20 +21,27 @@ from octoxlabs.resources.users import GroupsResource, PermissionsResource, Role,
 
 __all__ = [
     "AdaptersResource",
+    "AdvancedConfigurationResource",
     "CompaniesResource",
     "ConnectionsResource",
     "DashboardsResource",
     "DeviceRelationsResource",
     "DiscoveriesResource",
+    "DiscoverySchedulesResource",
     "DomainsResource",
     "GroupsResource",
     "InventoryNamespace",
     "InventoryResource",
+    "LdapConfigurationResource",
+    "LicenseResource",
     "MergeRecommendationsResource",
     "NotesResource",
     "PermissionsResource",
     "QueriesResource",
     "Role",
+    "SmtpResource",
+    "SyslogResource",
+    "SystemResource",
     "TagsResource",
     "UsersResource",
 ]

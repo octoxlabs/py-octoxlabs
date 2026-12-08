@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings: `octox.system` (server and Elasticsearch state), `octox.license` (read, and apply a new license),
+  `octox.discovery_schedules`, `octox.advanced_configuration`, `octox.ldap_configuration` (read-only),
+  `octox.smtp` and `octox.syslog` (read, change, and send a test).
+- The `SystemInfo`, `License`, `DiscoverySchedule`, `LdapConfiguration`, `SmtpConfiguration` and
+  `SyslogConfiguration` models.
+
 ## [1.0.0rc5] - 2026-12-09
 
 ### Added
