@@ -161,15 +161,15 @@ for devices, the name for certificates, the `Id` field of search results for app
 `PrimaryKey` for the rest.
 
 ```python
-octox.tags.attach("prod", ["web-01", "web-02"])                 # creates the tag if the inventory has none
+octox.tags.attach("prod", ["web-01", "web-02"])  # creates the tag if the inventory has none
 octox.tags.attach("admins", ["S-1-5-21-..."], inventory="user")
 octox.tags.detach("prod", ["web-02"])
 tag = octox.tags.find("prod")
 octox.tags.update(tag.id, name="production", description="Production servers")
-octox.tags.delete(tag.id)                                       # and takes it off every record
+octox.tags.delete(tag.id)  # and takes it off every record
 
-octox.notes.set("web-01", "Decommission in Q1")                 # replaces the note the record has
-octox.notes.of("web-01")                                        # the record's note, or None
+octox.notes.set("web-01", "Decommission in Q1")  # replaces the note the record has
+octox.notes.of("web-01")  # the record's note, or None
 octox.notes.delete(octox.notes.of("web-01").id)
 ```
 
