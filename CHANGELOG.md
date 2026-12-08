@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0rc2] - 2026-12-08
+
 ### Added
 
 - `connections.test()`: test whether a connection reaches its source, optionally with changed settings.
@@ -63,6 +65,7 @@ Version 1.0 is a rewrite. See [Upgrading from 0.x](README.md#upgrading-from-0x) 
 
 Last release of the 0.x interface.
 
-[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc1...HEAD
+[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc2...HEAD
+[1.0.0rc2]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc1...v1.0.0rc2
 [1.0.0rc1]: https://github.com/octoxlabs/py-octoxlabs/compare/v0.5.1...v1.0.0rc1
 [0.5.1]: https://github.com/octoxlabs/py-octoxlabs/releases/tag/v0.5.1
