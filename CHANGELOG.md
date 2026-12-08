@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `users.create(is_ldap=True)` creates a user that signs in with its directory password.
+- A group fetched alone has its `permissions`, `users` and `adapters`.
+
 ## [1.0.0rc4] - 2026-12-08
 
 ### Added

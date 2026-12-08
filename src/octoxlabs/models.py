@@ -456,17 +456,32 @@ class Group:
     is_protected: bool
     """Whether the group is built in and cannot be changed."""
     permission_ids: list[int]
-    """Only returned when a single group is fetched."""
+    """Only returned when a single group is fetched, like the fields after it."""
+    permissions: list[Permission]
+    users: list[NamedRef]
+    """The members; ``name`` is the username."""
+    adapters: list[NamedRef]
+    """The adapters whose records the members see."""
     raw: JSON = field(default_factory=dict, repr=False, compare=False)
 
     @classmethod
     def from_api(cls, data: JSON) -> Self:
+        users = data.get("users")
         return cls(
             id=data["id"],
             name=data["name"],
             user_count=data.get("user_count"),
             is_protected=bool(data.get("is_protected")),
             permission_ids=_int_list(data.get("permissions")),
+            permissions=[
+                Permission.from_api(item) for item in data.get("hr_permissions") or [] if isinstance(item, dict)
+            ],
+            users=[
+                NamedRef(id=item["id"], name=item.get("username", ""))
+                for item in (users if isinstance(users, list) else [])
+                if isinstance(item, dict)
+            ],
+            adapters=NamedRef.list_from_api(data.get("adapters")),
             raw=data,
         )
 

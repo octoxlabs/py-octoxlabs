@@ -61,6 +61,7 @@ class UsersResource(ModelResource[User]):
         password: str | None = None,
         role: Role | None = None,
         group_ids: Sequence[int] | None = None,
+        is_ldap: bool = False,
     ) -> User:
         """Create a user. The user is created inactive; an administrator activates it in the web interface.
 
@@ -68,10 +69,14 @@ class UsersResource(ModelResource[User]):
         :class:`~octoxlabs.PermissionDeniedError` with ``code`` set to ``"session_only"``.
 
         Args:
-            password: Required unless the user signs in through LDAP.
+            password: Required unless ``is_ldap``; the server checks it against its password rules.
             role: ``auditor`` or ``normal``.
             group_ids: The groups of a ``normal`` user.
+            is_ldap: The user signs in with its directory password, through the LDAP configuration, and has no
+                password of its own.
         """
+        if is_ldap and password is not None:
+            raise ValueError("an LDAP user signs in with its directory password and takes no password")
         return self._create(
             compact(
                 username=username,
@@ -82,6 +87,7 @@ class UsersResource(ModelResource[User]):
                 password2=password,
                 role=role,
                 group_ids=_ids(group_ids),
+                is_ldap=True if is_ldap else None,
                 # Users default to active, which only a browser session may create.
                 is_active=False,
             )

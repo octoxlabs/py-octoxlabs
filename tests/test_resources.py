@@ -515,6 +515,36 @@ def test_users(api: responses.RequestsMock, client: OctoxLabs) -> None:
     client.users.delete(9)
 
 
+def test_create_an_ldap_user(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(
+        f"{BASE_URL}/users/users",
+        status=201,
+        json=account(9, "jdoe") | {"is_ldap": True},
+        match=[
+            matchers.json_params_matcher(
+                {
+                    "username": "jdoe",
+                    "email": "j@example.com",
+                    "first_name": "J",
+                    "last_name": "D",
+                    "is_ldap": True,
+                    "is_active": False,
+                }
+            )
+        ],
+    )
+
+    user = client.users.create(username="jdoe", email="j@example.com", first_name="J", last_name="D", is_ldap=True)
+    assert user.is_ldap
+
+
+def test_an_ldap_user_takes_no_password(client: OctoxLabs) -> None:
+    with pytest.raises(ValueError, match="LDAP"):
+        client.users.create(
+            username="jdoe", email="j@example.com", first_name="J", last_name="D", password="x", is_ldap=True
+        )
+
+
 def test_update_user_sends_the_current_username_when_not_changing_it(
     api: responses.RequestsMock, client: OctoxLabs
 ) -> None:
@@ -544,9 +574,29 @@ def test_groups(api: responses.RequestsMock, client: OctoxLabs) -> None:
     assert len(list(client.groups.iter())) == 1
     assert client.groups.find("SOC") is not None
     assert client.groups.get(2).permission_ids == [1]
+    assert client.groups.list().items[0].users == []
     client.groups.create(name="SOC", permission_ids=[1, 2])
     client.groups.update(2, user_ids=[7], adapter_ids=[])
     client.groups.delete(2)
+
+
+def test_a_group_has_its_members_adapters_and_permissions(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(
+        f"{BASE_URL}/users/groups/2",
+        json={
+            "id": 2,
+            "name": "SOC",
+            "permissions": [80],
+            "hr_permissions": [{"id": 80, "name": "Can view device", "codename": "view_device", "app": "devices"}],
+            "users": [{"id": 7, "username": "jdoe", "first_name": "J", "last_name": "D"}],
+            "adapters": [{"id": 3, "name": "Active Directory", "slug": "active-directory"}],
+        },
+    )
+
+    group = client.groups.get(2)
+    assert [(p.app, p.codename) for p in group.permissions] == [("devices", "view_device")]
+    assert [(user.id, user.name) for user in group.users] == [(7, "jdoe")]
+    assert [(adapter.id, adapter.name) for adapter in group.adapters] == [(3, "Active Directory")]
 
 
 def test_permissions(api: responses.RequestsMock, client: OctoxLabs) -> None:
