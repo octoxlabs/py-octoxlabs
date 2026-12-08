@@ -154,6 +154,28 @@ Searches read the most recent completed discovery. Pass `discovery_id=` to read 
 `search()` pages through at most 50,000 records of a result. Use `scroll()` to read more. A scroll expires if it is
 not continued within two minutes, which raises `ScrollExpiredError`.
 
+### Tags and notes
+
+Records of every inventory can carry tags and one note. A record is named by the same id `get()` takes: the hostname
+for devices, the name for certificates, the `Id` field of search results for applications and vulnerabilities, and
+`PrimaryKey` for the rest.
+
+```python
+octox.tags.attach("prod", ["web-01", "web-02"])                 # creates the tag if the inventory has none
+octox.tags.attach("admins", ["S-1-5-21-..."], inventory="user")
+octox.tags.detach("prod", ["web-02"])
+tag = octox.tags.find("prod")
+octox.tags.update(tag.id, name="production", description="Production servers")
+octox.tags.delete(tag.id)                                       # and takes it off every record
+
+octox.notes.set("web-01", "Decommission in Q1")                 # replaces the note the record has
+octox.notes.of("web-01")                                        # the record's note, or None
+octox.notes.delete(octox.notes.of("web-01").id)
+```
+
+Tags and notes reach the records in the background: a search shows them a few seconds later. A record that matches
+a saved query with a tag keeps the tag after `detach()`.
+
 ## Other resources
 
 | Resource            | Operations                                                         |
@@ -162,6 +184,8 @@ not continued within two minutes, which raises `ScrollExpiredError`.
 | `octox.connections` | `list`, `iter`, `get`, `create`, `delete`, `test`                  |
 | `octox.discoveries` | `list`, `iter`, `get`, `last`, `start`, `wait`                     |
 | `octox.queries`     | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
+| `octox.tags`        | `list`, `iter`, `get`, `find(name)`, `attach`, `detach`, `update`, `delete` |
+| `octox.notes`       | `list`, `iter`, `get`, `of(asset_id)`, `set`, `delete`             |
 | `octox.dashboards`  | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.users`       | `list`, `iter`, `get`, `find(username)`, `create`, `update`, `delete` |
 | `octox.groups`      | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |

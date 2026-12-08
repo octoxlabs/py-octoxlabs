@@ -29,8 +29,10 @@ __all__ = [
     "Group",
     "Inventory",
     "NamedRef",
+    "Note",
     "Permission",
     "Query",
+    "Tag",
     "User",
 ]
 
@@ -524,3 +526,62 @@ class FieldInfo:
     """The Elasticsearch type of the values, such as ``text``, ``date`` or ``nested``."""
     has_keyword: bool
     """Whether exact-match (keyword) comparisons are available."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Tag:
+    """A tag of one inventory's records.
+
+    A record carries a tag when it was attached to the record by id, or when the record matches a saved query
+    that has the tag. Inventory records show their tags in the ``Tags`` field.
+    """
+
+    id: int
+    name: str
+    inventory: Inventory | None
+    """The inventory whose records the tag is for; ``None`` for a type this SDK version does not know."""
+    description: str
+    asset_ids: list[str]
+    """The ids of the records the tag was attached to, such as hostnames for devices."""
+    asset_count: int
+    """How many records carry the tag, counted at the last discovery."""
+    query_count: int | None
+    """How many saved queries give the tag to the records they match."""
+    expires_at: datetime | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            name=data["tag"],
+            inventory=Inventory.from_query_type(data.get("inventory", Inventory.DEVICE.query_type)),
+            description=data.get("description") or "",
+            asset_ids=_str_list(data.get("asset_ids")),
+            asset_count=int(data.get("asset_count") or 0),
+            query_count=data.get("query_count"),
+            expires_at=_datetime(data.get("expired_date")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Note:
+    """The note of one inventory record. A record has one note at most; records show it in the ``Note`` field."""
+
+    id: int
+    text: str
+    asset_id: str
+    """The id of the record, such as a hostname for devices."""
+    inventory: Inventory | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            text=data.get("note") or "",
+            asset_id=str(data["primary_key"]),
+            inventory=Inventory.from_query_type(data.get("inventory", Inventory.DEVICE.query_type)),
+            raw=data,
+        )

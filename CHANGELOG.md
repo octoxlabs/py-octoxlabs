@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `octox.tags`: list, find, attach to and detach from records, rename, change and delete the tags of any inventory.
+- `octox.notes`: read, write and delete the note of a record of any inventory.
+- The `Tag` and `Note` models.
+
 ## [1.0.0rc2] - 2026-12-08
 
 ### Added

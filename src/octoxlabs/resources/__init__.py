@@ -2,6 +2,7 @@
 
 from octoxlabs.resources.adapters import AdaptersResource, ConnectionsResource
 from octoxlabs.resources.companies import CompaniesResource, DomainsResource
+from octoxlabs.resources.contexts import NotesResource, TagsResource
 from octoxlabs.resources.dashboards import DashboardsResource
 from octoxlabs.resources.discoveries import DiscoveriesResource
 from octoxlabs.resources.inventory import InventoryNamespace, InventoryResource
@@ -18,8 +19,10 @@ __all__ = [
     "GroupsResource",
     "InventoryNamespace",
     "InventoryResource",
+    "NotesResource",
     "PermissionsResource",
     "QueriesResource",
     "Role",
+    "TagsResource",
     "UsersResource",
 ]

@@ -17,8 +17,10 @@ from octoxlabs.resources import (
     DomainsResource,
     GroupsResource,
     InventoryNamespace,
+    NotesResource,
     PermissionsResource,
     QueriesResource,
+    TagsResource,
     UsersResource,
 )
 from octoxlabs.resources._base import expect_object
@@ -72,6 +74,8 @@ class OctoxLabs:
         connections: The configured connections of adapters.
         discoveries: Discovery runs.
         queries: Saved queries.
+        tags: Tags of inventory records.
+        notes: Notes of inventory records.
         dashboards: Dashboards.
         users: User accounts of the platform.
         groups: User groups.
@@ -107,6 +111,8 @@ class OctoxLabs:
         self.connections = ConnectionsResource(self._http)
         self.discoveries = DiscoveriesResource(self._http)
         self.queries = QueriesResource(self._http)
+        self.tags = TagsResource(self._http)
+        self.notes = NotesResource(self._http)
         self.dashboards = DashboardsResource(self._http)
         self.users = UsersResource(self._http)
         self.groups = GroupsResource(self._http)
