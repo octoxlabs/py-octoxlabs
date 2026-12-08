@@ -489,6 +489,7 @@ def test_users(api: responses.RequestsMock, client: OctoxLabs) -> None:
                     "password2": "S3cret!pass",
                     "role": "normal",
                     "group_ids": [2],
+                    "is_active": False,
                 }
             )
         ],
@@ -568,17 +569,11 @@ def test_companies(api: responses.RequestsMock, client: OctoxLabs) -> None:
     api.get(url, json=page([company]), match=query_string("page=1&size=500"))
     api.get(url, json=page([company]), match=query_string("search=acme&page=1&size=500"))
     api.get(f"{url}/2", json=company)
-    api.post(url, status=201, json=company, match=[matchers.json_params_matcher({"name": "acme"})])
-    api.patch(f"{url}/2", json=company, match=[matchers.json_params_matcher({"name": "acme"})])
-    api.delete(f"{url}/2", status=204)
 
     assert client.companies.list().count == 1
     assert len(list(client.companies.iter())) == 1
     assert client.companies.find("acme") is not None
     assert client.companies.get(2).name == "acme"
-    client.companies.create(name="acme")
-    client.companies.update(2, name="acme")
-    client.companies.delete(2)
 
 
 def test_domains(api: responses.RequestsMock, client: OctoxLabs) -> None:
@@ -588,19 +583,8 @@ def test_domains(api: responses.RequestsMock, client: OctoxLabs) -> None:
     api.get(url, json=page([domain]), match=query_string("page=1&size=500"))
     api.get(url, json=page([domain]), match=query_string("search=acme.example&page=1&size=500"))
     api.get(f"{url}/3", json=domain)
-    api.post(
-        url,
-        status=201,
-        json=domain,
-        match=[matchers.json_params_matcher({"domain": "acme.example", "tenant": 2, "is_primary": True})],
-    )
-    api.patch(f"{url}/3", json=domain, match=[matchers.json_params_matcher({"is_primary": False})])
-    api.delete(f"{url}/3", status=204)
 
     assert client.domains.list(company_id=2).count == 1
     assert len(list(client.domains.iter())) == 1
     assert client.domains.find("acme.example") is not None
     assert client.domains.get(3).company_id == 2
-    client.domains.create(domain="acme.example", company_id=2, is_primary=True)
-    client.domains.update(3, is_primary=False)
-    client.domains.delete(3)

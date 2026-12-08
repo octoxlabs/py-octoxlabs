@@ -62,11 +62,14 @@ class UsersResource(ModelResource[User]):
         role: Role | None = None,
         group_ids: Sequence[int] | None = None,
     ) -> User:
-        """Create a user.
+        """Create a user. The user is created inactive; an administrator activates it in the web interface.
+
+        An API token cannot create active users, nor administrators: the server answers
+        :class:`~octoxlabs.PermissionDeniedError` with ``code`` set to ``"session_only"``.
 
         Args:
             password: Required unless the user signs in through LDAP.
-            role: ``admin``, ``auditor`` or ``normal``.
+            role: ``auditor`` or ``normal``.
             group_ids: The groups of a ``normal`` user.
         """
         return self._create(
@@ -79,6 +82,8 @@ class UsersResource(ModelResource[User]):
                 password2=password,
                 role=role,
                 group_ids=_ids(group_ids),
+                # Users default to active, which only a browser session may create.
+                is_active=False,
             )
         )
 
@@ -96,8 +101,9 @@ class UsersResource(ModelResource[User]):
     ) -> User:
         """Change a user. Only the arguments given are changed.
 
-        An API token cannot change the username or email a user signs in with, nor deactivate its own user: the
-        server answers :class:`~octoxlabs.PermissionDeniedError` with ``code`` set to ``"session_only"``.
+        An API token cannot make a user an administrator, activate a user, change the username or email a user
+        signs in with, nor deactivate its own user: the server answers :class:`~octoxlabs.PermissionDeniedError`
+        with ``code`` set to ``"session_only"``. Sending a user's current values is allowed.
         """
         if username is None:
             # Older servers cannot validate an update that leaves the username out, so send the current one.

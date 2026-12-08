@@ -166,11 +166,17 @@ not continued within two minutes, which raises `ScrollExpiredError`.
 | `octox.users`       | `list`, `iter`, `get`, `find(username)`, `create`, `update`, `delete` |
 | `octox.groups`      | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.permissions` | `list`, `iter`                                                     |
-| `octox.companies`   | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
-| `octox.domains`     | `list`, `iter`, `get`, `find(domain)`, `create`, `update`, `delete` |
+| `octox.companies`   | `list`, `iter`, `get`, `find(name)`                                |
+| `octox.domains`     | `list`, `iter`, `get`, `find(domain)`                              |
 
 `users`, `groups` and `permissions` manage the platform's user accounts, not the user inventory. `companies` and
-`domains` manage tenants and are available only on the root company's address.
+`domains` list tenants and are available only on the root company's address.
+
+Some actions need a browser session, whatever the token's role, and are left to the web interface: changing
+companies, domains and the LDAP configuration, and in user management, creating active users or administrators,
+activating users, setting passwords, changing the username, email or OTP of a user, and deactivating or deleting the
+token's own user. Users created with a token start inactive. The server refuses these actions with a
+`PermissionDeniedError` whose `code` is `"session_only"`.
 
 ```python
 from octoxlabs.models import DiscoveryStatus
