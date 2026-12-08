@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0rc5] - 2026-12-09
+
 ### Added
 
 - `users.create(is_ldap=True)` creates a user that signs in with its directory password.
@@ -95,7 +97,8 @@ Version 1.0 is a rewrite. See [Upgrading from 0.x](README.md#upgrading-from-0x) 
 
 Last release of the 0.x interface.
 
-[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc4...HEAD
+[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc5...HEAD
+[1.0.0rc5]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc4...v1.0.0rc5
 [1.0.0rc4]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc3...v1.0.0rc4
 [1.0.0rc3]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc2...v1.0.0rc3
 [1.0.0rc2]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc1...v1.0.0rc2
