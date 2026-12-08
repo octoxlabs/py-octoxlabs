@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0rc4] - 2026-12-08
+
 ### Added
 
 - `octox.device_relations`: list, create, change and delete the relations that merge devices into one.
@@ -83,7 +85,8 @@ Version 1.0 is a rewrite. See [Upgrading from 0.x](README.md#upgrading-from-0x) 
 
 Last release of the 0.x interface.
 
-[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc3...HEAD
+[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc4...HEAD
+[1.0.0rc4]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc3...v1.0.0rc4
 [1.0.0rc3]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc2...v1.0.0rc3
 [1.0.0rc2]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc1...v1.0.0rc2
 [1.0.0rc1]: https://github.com/octoxlabs/py-octoxlabs/compare/v0.5.1...v1.0.0rc1
