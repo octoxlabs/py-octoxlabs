@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
 from octoxlabs._pagination import Page
@@ -65,7 +65,7 @@ class DiscoveriesResource(ModelResource[Discovery]):
         return self.parse(data) if "id" in data else None
 
     def start(self, *, connection_ids: Iterable[int] | None = None) -> Discovery:
-        """Start a discovery.
+        """Start a discovery. While another discovery runs, the new one waits with the ``PENDING`` status.
 
         Args:
             connection_ids: Fetch only these connections. All enabled connections are fetched when omitted.
@@ -73,7 +73,14 @@ class DiscoveriesResource(ModelResource[Discovery]):
         ids = list(connection_ids or [])
         return self._create({"adapterized_connections": ids} if ids else {})
 
-    def wait(self, discovery_id: int, *, interval: float = 10, timeout: float | None = None) -> Discovery:
+    def wait(
+        self,
+        discovery_id: int,
+        *,
+        interval: float = 10,
+        timeout: float | None = None,
+        on_update: Callable[[Discovery], None] | None = None,
+    ) -> Discovery:
         """Wait for a discovery to finish, and return it.
 
         The server pushes progress only to browser sessions, so this asks for the discovery's status every
@@ -83,6 +90,7 @@ class DiscoveriesResource(ModelResource[Discovery]):
             discovery_id: The discovery to wait for.
             interval: Seconds between two checks.
             timeout: Seconds to wait at most; no limit when ``None``.
+            on_update: Called with the discovery each time it is read, to report progress.
 
         Raises:
             WaitTimeoutError: The discovery did not finish within ``timeout``. ``last`` holds it as last seen.
@@ -95,6 +103,8 @@ class DiscoveriesResource(ModelResource[Discovery]):
         deadline = None if timeout is None else time.monotonic() + timeout
         while True:
             discovery = self.get(discovery_id)
+            if on_update is not None:
+                on_update(discovery)
             if discovery.is_finished:
                 return discovery
             pause = interval

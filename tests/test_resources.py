@@ -335,10 +335,12 @@ def test_wait_polls_until_the_discovery_finishes(
     for status in (DiscoveryStatus.PENDING, DiscoveryStatus.RUNNING, final_status):
         api.get(url, json=discovery(7, status=status))
 
-    result = client.discoveries.wait(7, interval=5)
+    seen: list[int] = []
+    result = client.discoveries.wait(7, interval=5, on_update=lambda found: seen.append(found.status))
 
     assert (result.id, result.status, result.is_finished) == (7, final_status, True)
     assert clock.sleeps == [5, 5]
+    assert seen == [DiscoveryStatus.PENDING, DiscoveryStatus.RUNNING, final_status]
 
 
 def test_wait_gives_up_after_the_timeout(api: responses.RequestsMock, client: OctoxLabs, clock: FakeClock) -> None:
