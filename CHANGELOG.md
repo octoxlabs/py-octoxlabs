@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0rc6] - 2026-12-09
+
 ### Added
 
 - Settings: `octox.system` (server and Elasticsearch state), `octox.license` (read, and apply a new license),
@@ -105,7 +107,8 @@ Version 1.0 is a rewrite. See [Upgrading from 0.x](README.md#upgrading-from-0x) 
 
 Last release of the 0.x interface.
 
-[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc5...HEAD
+[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc6...HEAD
+[1.0.0rc6]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc5...v1.0.0rc6
 [1.0.0rc5]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc4...v1.0.0rc5
 [1.0.0rc4]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc3...v1.0.0rc4
 [1.0.0rc3]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc2...v1.0.0rc3
