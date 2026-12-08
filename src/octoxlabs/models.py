@@ -22,12 +22,14 @@ __all__ = [
     "ConnectionTest",
     "CurrentUser",
     "Dashboard",
+    "DeviceRelation",
     "Discovery",
     "DiscoveryStatus",
     "Domain",
     "FieldInfo",
     "Group",
     "Inventory",
+    "MergeRecommendation",
     "NamedRef",
     "Note",
     "Permission",
@@ -583,5 +585,56 @@ class Note:
             text=data.get("note") or "",
             asset_id=str(data["primary_key"]),
             inventory=Inventory.from_query_type(data.get("inventory", Inventory.DEVICE.query_type)),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DeviceRelation:
+    """Devices to merge into one: the next discovery shows them as the ``primary`` device.
+
+    A hostname belongs to one relation at most.
+    """
+
+    id: int
+    primary: str
+    """The hostname the merged device keeps."""
+    hostnames: list[str]
+    """Every hostname of the relation, ``primary`` among them."""
+    note: str
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            primary=str(data.get("primary") or ""),
+            hostnames=[str(hostname) for hostname in data.get("hostnames") or []],
+            note=data.get("note") or "",
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MergeRecommendation:
+    """Devices that share a value, such as an IP address, and may be one device. Discoveries suggest them."""
+
+    id: str
+    hostnames: list[str]
+    keys: list[str]
+    """The values the devices share, such as ``10.0.0.4``."""
+    key_types: list[str]
+    """What the shared values are, such as ``ip``."""
+    is_merged: bool
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=str(data["Id"]),
+            hostnames=[str(hostname) for hostname in data.get("hostnames") or []],
+            keys=[str(key) for key in data.get("key") or []],
+            key_types=[str(kind) for kind in data.get("type") or []],
+            is_merged=bool(data.get("is_merged")),
             raw=data,
         )

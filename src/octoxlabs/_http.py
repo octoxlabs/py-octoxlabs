@@ -95,9 +95,9 @@ def _default_user_agent() -> str:
 
 
 def _error_message(response: requests.Response, body: Any) -> str:
-    # DRF puts the reason in "detail": a string, or a list when a serializer raised it. Inventory searches put
-    # Elasticsearch failures in "errors".
-    for key in ("detail", "errors"):
+    # DRF puts the reason in "detail": a string, or a list when a serializer raised it; a serializer's own
+    # validation puts it in "non_field_errors". Inventory searches put Elasticsearch failures in "errors".
+    for key in ("detail", "non_field_errors", "errors"):
         if isinstance(body, dict) and body.get(key):
             reason = body[key]
             return "; ".join(map(str, reason)) if isinstance(reason, list) else str(reason)

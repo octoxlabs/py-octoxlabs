@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `octox.device_relations`: list, create, change and delete the relations that merge devices into one.
+- `octox.merge_recommendations`: list the devices discoveries suggest merging, and merge them.
+- The `DeviceRelation` and `MergeRecommendation` models.
+
+### Changed
+
+- Errors name the reason a serializer gave in `non_field_errors`, rather than the whole response body.
+
 ## [1.0.0rc3] - 2026-12-08
 
 ### Added

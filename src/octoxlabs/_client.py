@@ -13,10 +13,12 @@ from octoxlabs.resources import (
     CompaniesResource,
     ConnectionsResource,
     DashboardsResource,
+    DeviceRelationsResource,
     DiscoveriesResource,
     DomainsResource,
     GroupsResource,
     InventoryNamespace,
+    MergeRecommendationsResource,
     NotesResource,
     PermissionsResource,
     QueriesResource,
@@ -76,6 +78,8 @@ class OctoxLabs:
         queries: Saved queries.
         tags: Tags of inventory records.
         notes: Notes of inventory records.
+        device_relations: Devices that discoveries merge into one.
+        merge_recommendations: Devices that may be one device, as discoveries suggest them.
         dashboards: Dashboards.
         users: User accounts of the platform.
         groups: User groups.
@@ -113,6 +117,8 @@ class OctoxLabs:
         self.queries = QueriesResource(self._http)
         self.tags = TagsResource(self._http)
         self.notes = NotesResource(self._http)
+        self.device_relations = DeviceRelationsResource(self._http)
+        self.merge_recommendations = MergeRecommendationsResource(self._http)
         self.dashboards = DashboardsResource(self._http)
         self.users = UsersResource(self._http)
         self.groups = GroupsResource(self._http)

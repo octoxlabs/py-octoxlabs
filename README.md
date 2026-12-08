@@ -176,6 +176,21 @@ octox.notes.delete(octox.notes.of("web-01").id)
 Tags and notes reach the records in the background: a search shows them a few seconds later. A record that matches
 a saved query with a tag keeps the tag after `detach()`.
 
+### Device relations and merge recommendations
+
+Only devices have them. A relation merges devices that are one machine but reach the inventory under several
+hostnames; discoveries suggest such devices as merge recommendations. Relations take effect at the next discovery.
+
+```python
+for recommendation in octox.merge_recommendations.iter("type = ip"):
+    print(recommendation.keys, recommendation.hostnames)
+
+relation = octox.merge_recommendations.merge(recommendation, primary="web-01")
+octox.device_relations.create(["web-02", "web-02.example.com"], primary="web-02")
+octox.device_relations.update(relation.id, note="Same server")
+octox.device_relations.delete(relation.id)
+```
+
 ## Other resources
 
 | Resource            | Operations                                                         |
@@ -185,6 +200,8 @@ a saved query with a tag keeps the tag after `detach()`.
 | `octox.discoveries` | `list`, `iter`, `get`, `last`, `start`, `wait`                     |
 | `octox.queries`     | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.tags`        | `list`, `iter`, `get`, `find(name)`, `attach`, `detach`, `update`, `delete` |
+| `octox.device_relations` | `list`, `iter`, `get`, `find(hostname)`, `create`, `update`, `delete`, `delete_many` |
+| `octox.merge_recommendations` | `list`, `iter`, `find(id)`, `merge` |
 | `octox.notes`       | `list`, `iter`, `get`, `of(asset_id)`, `set`, `delete`             |
 | `octox.dashboards`  | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.users`       | `list`, `iter`, `get`, `find(username)`, `create`, `update`, `delete` |
