@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import warnings
 
 import pytest
@@ -197,14 +198,27 @@ def test_error_code_is_none_without_a_string_code(
     assert excinfo.value.code is None
 
 
-def test_field_errors_are_kept_in_body_and_message(api: responses.RequestsMock, client: OctoxLabs) -> None:
-    api.get(PING_URL, status=400, json={"name": ["This field is required."]})
+def test_field_errors_are_named_in_the_message(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    body = {"password": ["Too short.", "No digit."], "email": "Taken."}
+    api.get(PING_URL, status=400, json=body)
 
     with pytest.raises(BadRequestError) as excinfo:
         client.ping()
 
-    assert excinfo.value.body == {"name": ["This field is required."]}
-    assert excinfo.value.message == '{"name": ["This field is required."]}'
+    assert excinfo.value.body == body
+    assert excinfo.value.message == "password: Too short. No digit.; email: Taken."
+
+
+@pytest.mark.parametrize("body", [{"hostnames": ["a"], "relations": [1]}, {"name": []}, {"rows": [{"a": 1}]}])
+def test_other_error_bodies_are_the_message_as_json(
+    api: responses.RequestsMock, client: OctoxLabs, body: dict[str, object]
+) -> None:
+    api.get(PING_URL, status=400, json=body)
+
+    with pytest.raises(BadRequestError) as excinfo:
+        client.ping()
+
+    assert excinfo.value.message == json.dumps(body)
 
 
 def test_non_json_error_uses_reason_phrase(api: responses.RequestsMock, client: OctoxLabs) -> None:

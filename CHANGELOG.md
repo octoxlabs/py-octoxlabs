@@ -11,6 +11,11 @@ All notable changes to this project are documented here. The format follows
 - `users.create(is_ldap=True)` creates a user that signs in with its directory password.
 - A group fetched alone has its `permissions`, `users` and `adapters`.
 
+### Changed
+
+- Errors name the fields a request was refused for, such as `password: This password is too short.`, rather than
+  the whole response body.
+
 ## [1.0.0rc4] - 2026-12-08
 
 ### Added

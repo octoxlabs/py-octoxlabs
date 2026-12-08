@@ -101,9 +101,20 @@ def _error_message(response: requests.Response, body: Any) -> str:
         if isinstance(body, dict) and body.get(key):
             reason = body[key]
             return "; ".join(map(str, reason)) if isinstance(reason, list) else str(reason)
+    if isinstance(body, dict) and body and all(_is_messages(value) for value in body.values()):
+        # A serializer's field errors: {"password": ["Too short.", "No digit."]}.
+        return "; ".join(
+            f"{field}: {' '.join(value) if isinstance(value, list) else value}" for field, value in body.items()
+        )
     if isinstance(body, dict | list):
         return json.dumps(body, ensure_ascii=False)
     return response.reason or f"HTTP {response.status_code}"
+
+
+def _is_messages(value: Any) -> bool:
+    return isinstance(value, str) or (
+        isinstance(value, list) and bool(value) and all(isinstance(item, str) for item in value)
+    )
 
 
 def _decode_body(response: requests.Response) -> Any:
