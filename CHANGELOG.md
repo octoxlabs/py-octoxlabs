@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0rc9] - 2026-12-09
+
 ### Changed
 
 - `reset_columns()` resets every inventory's columns. A platform that resets only the devices inventory's columns
@@ -136,7 +138,8 @@ Version 1.0 is a rewrite. See [Upgrading from 0.x](README.md#upgrading-from-0x) 
 
 Last release of the 0.x interface.
 
-[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc8...HEAD
+[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc9...HEAD
+[1.0.0rc9]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc8...v1.0.0rc9
 [1.0.0rc8]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc7...v1.0.0rc8
 [1.0.0rc7]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc6...v1.0.0rc7
 [1.0.0rc6]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc5...v1.0.0rc6
