@@ -424,12 +424,14 @@ Version 1.0 is a rewrite with a new interface. The main changes:
 | `get_companies`, `get_company_by_name`, …              | `octox.companies.list()`, `.find(name)`, …                          |
 | `get_users`, `get_groups`, `get_permissions`           | `octox.users`, `octox.groups`, `octox.permissions`                  |
 | `get_dashboards`, `get_dashboard_by_id`                | `octox.dashboards.list()`, `.get(id)`                               |
+| `get_charts(dashboard_id=...)`, `get_chart_by_id`      | `octox.dashboards.charts(dashboard_id)`, or `.data(dashboard_id)`   |
 | `connection.connection_test()`                         | `octox.connections.test(connection_id)`                             |
 | `create_*`, `update_*`, `delete_*` returning messages  | `create`, `update`, `delete` returning the record, raising on error |
 | `discovery_id=` / `discovery=` arguments               | `discovery_id=`                                                     |
 | `NoDiscoveryError`, `NotFound`, `CantCreate`, …        | `None` results, `NotFoundError`, `APIError` subclasses              |
 
-Charts are not part of 1.0; they will return in a later 1.x release.
+Charts and widgets are read with their dashboard as JSON objects. Creating and changing them will come in a later
+1.x release.
 
 ## Security
 
