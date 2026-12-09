@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `InventoryResource.scroll_page()` and `ScrollPage`: one batch of a scroll with the id that fetches the next, for
+  callers that cannot keep `scroll()`'s iterator between calls.
+- `DashboardsResource.charts()`, `widgets()` and `data()`: the charts and widgets of a dashboard with their data, as
+  the server returns them, now or as saved for a discovery.
+
 ## [1.0.0rc9] - 2026-12-09
 
 ### Changed

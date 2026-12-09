@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING, Any, Final
 
-from octoxlabs._pagination import Page
+from octoxlabs._pagination import Page, ScrollPage
 from octoxlabs.exceptions import (
     BadRequestError,
     InvalidResponseError,
@@ -116,12 +116,34 @@ class InventoryResource(Resource):
 
         Takes the same arguments as :meth:`search`, with ``batch_size`` (1 to 500) in place of paging.
         """
-        check_page(1, batch_size)
-        body = self._search_body(query, fields=fields, ordering=ordering, discovery_id=discovery_id) | {
-            "size": batch_size,
-            "scrollable": True,
-        }
+        body = self._scroll_body(
+            query, fields=fields, ordering=ordering, batch_size=batch_size, discovery_id=discovery_id
+        )
         return self._scroll(body)
+
+    def scroll_page(
+        self,
+        query: str = "",
+        *,
+        scroll_id: str | None = None,
+        fields: Sequence[str] | None = None,
+        ordering: Sequence[str] | None = None,
+        batch_size: int = MAX_PAGE_SIZE,
+        discovery_id: int | None = None,
+    ) -> ScrollPage[JSON]:
+        """Fetch one batch of a scroll, for callers that cannot keep :meth:`scroll`'s iterator between calls.
+
+        Start without ``scroll_id``, then pass the returned :attr:`ScrollPage.scroll_id` with the same query and
+        arguments to fetch the next batch, until a batch comes back empty. The server keeps the scroll for two
+        minutes between batches.
+
+        Raises:
+            ScrollExpiredError: The scroll named by ``scroll_id`` has expired or does not exist.
+        """
+        body = self._scroll_body(
+            query, fields=fields, ordering=ordering, batch_size=batch_size, discovery_id=discovery_id
+        )
+        return self._scroll_page(body, scroll_id)
 
     def get(self, record_id: str, *, fields: Sequence[str] | None = None, discovery_id: int | None = None) -> JSON:
         """Return one record.
@@ -230,18 +252,41 @@ class InventoryResource(Resource):
             raise InvalidResponseError(f"POST {self.path} returned no results")
         return results
 
-    def _scroll(self, body: dict[str, Any]) -> Iterator[JSON]:
-        data = self._post_search(body)
-        while results := self._results(data):
-            yield from results
-            scroll_id = data.get("scroll_id")
-            if not scroll_id:
-                return
+    def _scroll_body(
+        self,
+        query: str,
+        *,
+        fields: Sequence[str] | None,
+        ordering: Sequence[str] | None,
+        batch_size: int,
+        discovery_id: int | None,
+    ) -> dict[str, Any]:
+        check_page(1, batch_size)
+        return self._search_body(query, fields=fields, ordering=ordering, discovery_id=discovery_id) | {
+            "size": batch_size,
+            "scrollable": True,
+        }
+
+    def _scroll_page(self, body: dict[str, Any], scroll_id: str | None) -> ScrollPage[JSON]:
+        if scroll_id is None:
+            data = self._post_search(body)
+        else:
             try:
                 # The query is sent again with every batch: the server recounts the matches from it.
                 data = self._post_search(body | {"scroll_id": scroll_id})
             except (BadRequestError, NotFoundError) as exc:
                 raise ScrollExpiredError(f"The scroll could not be continued: {exc.message}") from exc
+        next_id = data.get("scroll_id")
+        return ScrollPage(
+            items=self._results(data), count=int(data.get("count", 0)), scroll_id=str(next_id) if next_id else None
+        )
+
+    def _scroll(self, body: dict[str, Any]) -> Iterator[JSON]:
+        batch = self._scroll_page(body, None)
+        yield from batch.items
+        while batch.has_next:
+            batch = self._scroll_page(body, batch.scroll_id)
+            yield from batch.items
 
     def __repr__(self) -> str:
         return f"<{type(self).__name__} {self.inventory.value}>"

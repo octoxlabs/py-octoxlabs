@@ -6,7 +6,7 @@ from typing import Generic, TypeVar
 
 T = TypeVar("T")
 
-__all__ = ["Page", "iterate_pages"]
+__all__ = ["Page", "ScrollPage", "iterate_pages"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +29,32 @@ class Page(Generic[T]):
     def has_next(self) -> bool:
         """Whether a page after this one holds more records."""
         return self.page * self.size < self.count
+
+    def __iter__(self) -> Iterator[T]:
+        return iter(self.items)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+
+@dataclass(frozen=True, slots=True)
+class ScrollPage(Generic[T]):
+    """One batch of a scroll, with the id that fetches the next one.
+
+    Attributes:
+        items: The records of this batch. An empty batch ends the scroll.
+        count: The total number of records matching the query.
+        scroll_id: Pass it back to fetch the next batch; ``None`` when the server ended the scroll.
+    """
+
+    items: list[T]
+    count: int
+    scroll_id: str | None
+
+    @property
+    def has_next(self) -> bool:
+        """Whether the scroll can be continued with :attr:`scroll_id`."""
+        return bool(self.items) and self.scroll_id is not None
 
     def __iter__(self) -> Iterator[T]:
         return iter(self.items)

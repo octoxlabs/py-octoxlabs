@@ -112,6 +112,56 @@ def test_expired_scroll_raises_scroll_expired(api: responses.RequestsMock, clien
         next(records)
 
 
+def test_scroll_page_starts_a_scroll_and_hands_back_its_id(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    first = {"query": "*", "size": 2, "scrollable": True, "fields": ["Hostname"]}
+    api.post(DEVICES_URL, json={"count": 3, "scroll_id": "s1", "results": [{"n": 1}, {"n": 2}]}, match=body(**first))
+
+    batch = client.inventory.devices.scroll_page("*", fields=["Hostname"], batch_size=2)
+
+    assert (batch.items, batch.count, batch.scroll_id, batch.has_next, len(batch)) == (
+        [{"n": 1}, {"n": 2}],
+        3,
+        "s1",
+        True,
+        2,
+    )
+    assert [record["n"] for record in batch] == [1, 2]
+
+
+def test_scroll_page_continues_a_scroll(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    first = {"query": "*", "size": 2, "scrollable": True}
+    api.post(DEVICES_URL, json={"count": 3, "scroll_id": "s2", "results": []}, match=body(**first, scroll_id="s1"))
+
+    batch = client.inventory.devices.scroll_page("*", scroll_id="s1", batch_size=2)
+
+    assert batch.items == []
+    assert not batch.has_next
+
+
+def test_scroll_page_without_a_scroll_id_from_the_server_has_no_next(
+    api: responses.RequestsMock, client: OctoxLabs
+) -> None:
+    api.post(DEVICES_URL, json={"count": 1, "results": [{"n": 1}]})
+
+    batch = client.inventory.devices.scroll_page()
+
+    assert (batch.scroll_id, batch.has_next) == (None, False)
+
+
+def test_scroll_page_with_an_expired_scroll_id_raises_scroll_expired(
+    api: responses.RequestsMock, client: OctoxLabs
+) -> None:
+    api.post(DEVICES_URL, status=404, json={"detail": "No search context found"})
+
+    with pytest.raises(ScrollExpiredError, match="No search context found"):
+        client.inventory.devices.scroll_page(scroll_id="gone")
+
+
+def test_scroll_page_checks_the_batch_size(client: OctoxLabs) -> None:
+    with pytest.raises(ValueError, match="size"):
+        client.inventory.devices.scroll_page(batch_size=501)
+
+
 def test_get_posts_to_the_quoted_record_id(api: responses.RequestsMock, client: OctoxLabs) -> None:
     api.post(
         f"{BASE_URL}/certificates/certificates/CN%3Dexample%2Fca",

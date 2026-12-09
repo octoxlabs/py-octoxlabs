@@ -154,6 +154,16 @@ Searches read the most recent completed discovery. Pass `discovery_id=` to read 
 `search()` pages through at most 50,000 records of a result. Use `scroll()` to read more. A scroll expires if it is
 not continued within two minutes, which raises `ScrollExpiredError`.
 
+`scroll()` keeps the scroll between batches inside its iterator. A caller that fetches each batch in a separate run,
+such as a playbook command, uses `scroll_page()` and passes back the `scroll_id` it returns:
+
+```python
+batch = devices.scroll_page("Adapters = active-directory")
+while batch.items:
+    ...
+    batch = devices.scroll_page("Adapters = active-directory", scroll_id=batch.scroll_id)
+```
+
 ### Columns
 
 Each user chooses the fields the web interface shows for an inventory. A search without `fields` returns them.
@@ -213,7 +223,7 @@ octox.device_relations.delete(relation.id)
 | `octox.device_relations` | `list`, `iter`, `get`, `find(hostname)`, `create`, `update`, `delete`, `delete_many` |
 | `octox.merge_recommendations` | `list`, `iter`, `find(id)`, `merge` |
 | `octox.notes`       | `list`, `iter`, `get`, `of(asset_id)`, `set`, `delete`             |
-| `octox.dashboards`  | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
+| `octox.dashboards`  | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`, `charts`, `widgets`, `data` |
 | `octox.users`       | `list`, `iter`, `get`, `find(username)`, `create`, `update`, `delete` |
 | `octox.groups`      | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.permissions` | `list`, `iter`                                                     |
@@ -321,6 +331,17 @@ if report.status is ReportStatus.DONE:
     path = octox.reports.download(report.id, "reports/")  # reports/octox_Linux-servers_..._7.zip
 ```
 
+Dashboards hand out the data of their charts and widgets, to draw them elsewhere. Charts and widgets are the
+server's JSON objects as they are, since their data depends on their type:
+
+```python
+data = octox.dashboards.data(2)
+for chart in data.charts:
+    print(chart["name"], [(row["label"], row["count"]) for row in chart["rows"]])
+
+before = octox.dashboards.data(2, discovery_id=150)  # as saved when discovery 150 finished
+```
+
 `octox.me()` returns the user the API token belongs to, with the role, groups and permissions the token acts with.
 
 Records are frozen dataclasses from `octoxlabs.models`. Each one also keeps the API's JSON object in `raw`.
@@ -396,7 +417,7 @@ Version 1.0 is a rewrite with a new interface. The main changes:
 | `octox.get_connections(adapter_id=...)`                | `octox.connections.list(adapter_id=...)`                            |
 | `octox.get_discoveries()`, `get_last_discovery()`      | `octox.discoveries.list()`, `octox.discoveries.last()`              |
 | `octox.search_devices(query, ...)`                     | `octox.inventory.devices.search(query, ...)`                        |
-| `octox.search_scroll_devices(query, scroll_id=...)`    | `octox.inventory.devices.scroll(query)`, an iterator of every match |
+| `octox.search_scroll_devices(query, scroll_id=...)`    | `octox.inventory.devices.scroll_page(query, scroll_id=...)`, or `.scroll(query)`, an iterator of every match |
 | `octox.get_device_detail(hostname)`                    | `octox.inventory.devices.get(hostname)`                             |
 | `search_users`, `search_applications`, `search_avm`, … | `octox.inventory.users`, `.applications`, `.vulnerabilities`, …     |
 | `get_queries`, `get_query_by_id`, `get_query_by_name`  | `octox.queries.list()`, `.get(id)`, `.find(name)`                   |

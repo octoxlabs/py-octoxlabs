@@ -9,7 +9,7 @@ Quick start::
 """
 
 from octoxlabs._client import OctoxLabs
-from octoxlabs._pagination import Page
+from octoxlabs._pagination import Page, ScrollPage
 from octoxlabs._version import __version__
 from octoxlabs.exceptions import (
     APIConnectionError,
@@ -47,6 +47,7 @@ __all__ = [
     "PermissionDeniedError",
     "RateLimitError",
     "ScrollExpiredError",
+    "ScrollPage",
     "ServerError",
     "TokenCache",
     "UnsupportedError",

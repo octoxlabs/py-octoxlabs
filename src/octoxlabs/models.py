@@ -34,6 +34,7 @@ __all__ = [
     "ConnectionTest",
     "CurrentUser",
     "Dashboard",
+    "DashboardData",
     "DeviceRelation",
     "Discovery",
     "DiscoverySchedule",
@@ -584,6 +585,21 @@ class Dashboard:
             updated_at=_datetime(data.get("updated_at")),
             raw=data,
         )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DashboardData:
+    """A dashboard with the data of its charts and widgets.
+
+    Charts and widgets are the server's JSON objects as they are: their data depends on their type, such as the
+    ``rows`` and ``total_count`` of a chart or the ``widget_data`` of a widget.
+    """
+
+    dashboard: Dashboard
+    charts: list[JSON]
+    widgets: list[JSON]
+    discovery_id: int | None
+    """The discovery the data was saved for; ``None`` for the data of the most recent discovery."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

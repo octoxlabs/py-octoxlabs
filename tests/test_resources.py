@@ -459,6 +459,72 @@ def test_dashboards(api: responses.RequestsMock, client: OctoxLabs) -> None:
     client.dashboards.delete(1)
 
 
+def test_dashboard_charts_and_widgets_read_every_page(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    charts = f"{BASE_URL}/dashboards/charts"
+    api.get(charts, json=page([{"id": 1}], count=501), match=query_string("dashboard=3&page=1&size=500"))
+    api.get(charts, json=page([{"id": 2}], count=501), match=query_string("dashboard=3&page=2&size=500"))
+    api.get(f"{BASE_URL}/widgets/widgets", json=page([{"id": 7, "widget_data": {"result": 1}}]))
+
+    assert client.dashboards.charts(3) == [{"id": 1}, {"id": 2}]
+    assert client.dashboards.widgets(3) == [{"id": 7, "widget_data": {"result": 1}}]
+
+
+def test_dashboard_charts_reject_a_body_that_is_not_a_page(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(f"{BASE_URL}/dashboards/charts", json={"count": 1})
+
+    with pytest.raises(InvalidResponseError, match="without results"):
+        client.dashboards.charts(3)
+
+
+def dashboard_with_items(api: responses.RequestsMock) -> None:
+    api.get(f"{BASE_URL}/dashboards/dashboards/3", json={"id": 3, "name": "Cloud"})
+    api.get(
+        f"{BASE_URL}/dashboards/charts",
+        json=page([{"id": 1, "name": "Coverage", "rows": [{"count": 9}]}, {"id": 2, "name": "New", "rows": []}]),
+    )
+    api.get(f"{BASE_URL}/widgets/widgets", json=page([{"id": 7, "slug": "trend", "widget_data": {"result": 9}}]))
+
+
+def test_dashboard_data(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    dashboard_with_items(api)
+
+    data = client.dashboards.data(3)
+
+    assert data.dashboard.name == "Cloud"
+    assert [chart["id"] for chart in data.charts] == [1, 2]
+    assert data.widgets == [{"id": 7, "slug": "trend", "widget_data": {"result": 9}}]
+    assert data.discovery_id is None
+
+
+def test_dashboard_data_of_a_discovery_lays_the_saved_data_over_the_current_items(
+    api: responses.RequestsMock, client: OctoxLabs
+) -> None:
+    dashboard_with_items(api)
+    api.post(
+        f"{BASE_URL}/dashboards/discovery-data",
+        json={
+            "discovery": 40,
+            "charts": [{"id": 1, "rows": [{"count": 4}]}, {"id": 5, "rows": [{"count": 2}]}],
+            "widgets": [{"id": 7, "widget_data": {"result": 4}}],
+        },
+        match=[matchers.json_params_matcher({"discovery_id": 40, "dashboard_id": 3})],
+    )
+
+    data = client.dashboards.data(3, discovery_id=40)
+
+    assert data.charts == [{"id": 1, "name": "Coverage", "rows": [{"count": 4}]}, {"id": 5, "rows": [{"count": 2}]}]
+    assert data.widgets == [{"id": 7, "slug": "trend", "widget_data": {"result": 4}}]
+    assert data.discovery_id == 40
+
+
+def test_dashboard_data_rejects_saved_data_without_items(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    dashboard_with_items(api)
+    api.post(f"{BASE_URL}/dashboards/discovery-data", json={"discovery": 40})
+
+    with pytest.raises(InvalidResponseError, match="no list of items"):
+        client.dashboards.data(3, discovery_id=40)
+
+
 # -- Users, groups and permissions ----------------------------------------------------------------------------------
 
 
