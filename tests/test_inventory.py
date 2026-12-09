@@ -8,7 +8,7 @@ import pytest
 import responses
 from responses import matchers
 
-from octoxlabs import InvalidResponseError, OctoxLabs, ScrollExpiredError
+from octoxlabs import InvalidResponseError, OctoxLabs, ScrollExpiredError, UnsupportedError
 from octoxlabs.models import FieldInfo, Inventory
 from tests.conftest import BASE_URL
 
@@ -190,6 +190,34 @@ def test_reset_columns(api: responses.RequestsMock, client: OctoxLabs) -> None:
     assert client.inventory.devices.reset_columns() == ["Hostname", "IpAddresses"]
 
 
-def test_reset_columns_of_another_inventory(client: OctoxLabs) -> None:
-    with pytest.raises(ValueError, match="only the devices inventory's columns can be reset"):
+def test_reset_columns_of_another_inventory(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(COLUMNS_URL, json=SAVED_COLUMNS)
+    api.delete(
+        COLUMNS_URL,
+        match=[matchers.query_param_matcher({"inventory": "certificate"})],
+        json=SAVED_COLUMNS | {"certificate_inv_columns": ["Name", "ExpiryDate"]},
+    )
+
+    assert client.inventory.certificates.reset_columns() == ["Name", "ExpiryDate"]
+
+
+def test_reset_columns_on_a_server_that_resets_only_devices(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(COLUMNS_URL, json=SAVED_COLUMNS)
+    api.delete(COLUMNS_URL, json={"columns": ["Hostname", "IpAddresses", "LastSeen"]})
+    restored = api.patch(
+        COLUMNS_URL,
+        match=[matchers.json_params_matcher({"columns": ["Hostname", "OS.Type"]})],
+        json=SAVED_COLUMNS,
+    )
+
+    with pytest.raises(UnsupportedError, match="resets only the devices inventory's columns, not the user ones"):
+        client.inventory.users.reset_columns()
+    assert restored.call_count == 1
+
+
+def test_reset_columns_leaves_unchanged_device_columns(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(COLUMNS_URL, json=SAVED_COLUMNS)
+    api.delete(COLUMNS_URL, json={"columns": ["Hostname", "OS.Type"]})
+
+    with pytest.raises(UnsupportedError):
         client.inventory.users.reset_columns()

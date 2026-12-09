@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `reset_columns()` resets every inventory's columns. A platform that resets only the devices inventory's columns
+  raises the new `UnsupportedError`, after the device columns it reset are set back.
+
 ## [1.0.0rc8] - 2026-12-09
 
 ### Added

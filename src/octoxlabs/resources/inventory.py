@@ -4,7 +4,13 @@ from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING, Any, Final
 
 from octoxlabs._pagination import Page
-from octoxlabs.exceptions import BadRequestError, InvalidResponseError, NotFoundError, ScrollExpiredError
+from octoxlabs.exceptions import (
+    BadRequestError,
+    InvalidResponseError,
+    NotFoundError,
+    ScrollExpiredError,
+    UnsupportedError,
+)
 from octoxlabs.models import FieldInfo, Inventory
 from octoxlabs.resources._base import MAX_PAGE_SIZE, Resource, check_page, compact, expect_object, path_segment
 
@@ -167,19 +173,28 @@ class InventoryResource(Resource):
         return self._column_list(data)
 
     def reset_columns(self) -> list[str]:
-        """Set the token's user's columns back to the default ones, and return them.
-
-        Only the devices inventory's columns can be reset: the server resets no other list yet.
+        """Set the fields the token's user shows for this inventory back to the default ones, and return them.
 
         Raises:
-            ValueError: The inventory is not the devices inventory.
+            UnsupportedError: The server resets only the devices inventory's columns. It reset those instead, and
+                they were set back as they were.
         """
-        if self.inventory is not Inventory.DEVICE:
-            raise ValueError(
-                f"only the devices inventory's columns can be reset, not the {self.inventory.value} one's"
-            )
-        data = expect_object(self._http.delete(COLUMNS_PATH), "the column settings")
-        return self._column_list(data)
+        if self.inventory is Inventory.DEVICE:
+            return self._column_list(expect_object(self._http.delete(COLUMNS_PATH), "the column settings"))
+        before = expect_object(self._http.get(COLUMNS_PATH), "the column settings")
+        data = expect_object(
+            self._http.request("DELETE", COLUMNS_PATH, params={"inventory": self.inventory.value}),
+            "the column settings",
+        )
+        if self._column_key in data:
+            return self._column_list(data)
+        # A server without per-inventory resets ignores the parameter and resets the device columns.
+        if isinstance(devices := before.get("columns"), list) and data.get("columns") != devices:
+            self._http.patch(COLUMNS_PATH, json={"columns": devices})
+        raise UnsupportedError(
+            f"this server resets only the devices inventory's columns, not the {self.inventory.value} ones; "
+            "update the platform"
+        )
 
     @property
     def _column_key(self) -> str:

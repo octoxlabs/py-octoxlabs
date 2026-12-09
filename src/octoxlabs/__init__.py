@@ -25,6 +25,7 @@ from octoxlabs.exceptions import (
     RateLimitError,
     ScrollExpiredError,
     ServerError,
+    UnsupportedError,
     WaitTimeoutError,
 )
 from octoxlabs.resources._base import UNSET
@@ -48,6 +49,7 @@ __all__ = [
     "ScrollExpiredError",
     "ServerError",
     "TokenCache",
+    "UnsupportedError",
     "WaitTimeoutError",
     "__version__",
 ]

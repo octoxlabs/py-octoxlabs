@@ -67,6 +67,10 @@ class ScrollExpiredError(OctoxLabsError):
     """The server dropped the scroll context because it was not continued in time."""
 
 
+class UnsupportedError(OctoxLabsError):
+    """The server does not support the operation yet: the platform needs an update."""
+
+
 class WaitTimeoutError(OctoxLabsError):
     """A job did not finish within the time given to wait for it.
 
