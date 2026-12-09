@@ -8,8 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Examples: an inventory summary, scrolling one batch per run, a dashboard's data, making and downloading a report,
-  and a file-based token cache. `examples/README.md` lists them.
+- Examples: an inventory summary, scrolling one batch per run, a dashboard's data, CSV, Health Check (PDF) and CBOM
+  (CycloneDX 1.6) reports, and a file-based token cache. `examples/README.md` lists them.
 
 ### Fixed
 

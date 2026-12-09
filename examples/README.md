@@ -16,7 +16,10 @@ python examples/inventory_summary.py
 | [`export_devices.py`](export_devices.py) | Every device matching a query as CSV, however many there are: `scroll()`. |
 | [`scroll_in_batches.py`](scroll_in_batches.py) | One batch per run, for playbooks and scheduled jobs that cannot keep an iterator: `scroll_page()`. |
 | [`dashboard_data.py`](dashboard_data.py) | The data behind a dashboard's charts and widgets, now or for a past discovery: `dashboards.data()`. |
-| [`make_report.py`](make_report.py) | A CSV report made on the server, waited for and downloaded: `reports.create()`, `wait()`, `download()`. |
+| [`make_report.py`](make_report.py) | A CSV report of the devices matching a query, made on the server, waited for and downloaded: `reports.create()`, `wait()`, `download()`. |
+| [`health_check_report.py`](health_check_report.py) | The platform's Health Check report as a PDF: license, system resources, discoveries and inventories. Administrators only. |
+| [`cbom_report.py`](cbom_report.py) | The PQC Inventory's cryptographic assets as a CycloneDX 1.6 CBOM (JSON), whole or narrowed by a query. |
 | [`file_token_cache.py`](file_token_cache.py) | Keeping the access token in a file between runs, so that frequent runs are not rate-limited: `TokenCache`. |
 
-All of them only read, except `make_report.py`, which leaves the report it makes on the server.
+All of them only read, except the three report examples, which leave the report they make on the server, under
+Reports in the web interface.

@@ -344,8 +344,9 @@ before = octox.dashboards.data(2, discovery_id=150)  # as saved when discovery 1
 
 `octox.me()` returns the user the API token belongs to, with the role, groups and permissions the token acts with.
 
-The [examples](https://github.com/octoxlabs/py-octoxlabs/tree/main/examples) folder has scripts to start from: exporting devices to CSV, scrolling one batch per run,
-reading a dashboard's data, making a report, and caching the access token in a file.
+The [examples](https://github.com/octoxlabs/py-octoxlabs/tree/main/examples) folder has scripts to start from: exporting
+devices to CSV, scrolling one batch per run, reading a dashboard's data, making CSV, Health Check (PDF) and CBOM
+(CycloneDX) reports, and caching the access token in a file.
 
 Records are frozen dataclasses from `octoxlabs.models`. Each one also keeps the API's JSON object in `raw`.
 
