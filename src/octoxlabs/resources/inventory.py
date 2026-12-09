@@ -16,6 +16,7 @@ __all__ = ["InventoryNamespace", "InventoryResource"]
 
 DEFAULT_SEARCH_SIZE: Final = 50
 FIELD_MAP_PATH: Final = "/configurations/discovery"
+COLUMNS_PATH: Final = "/assets/columns"
 
 _PATHS: Final[dict[Inventory, str]] = {
     Inventory.DEVICE: "/devices/devices",
@@ -146,6 +147,34 @@ class InventoryResource(Resource):
             for name, info in field_map.items()
             if isinstance(info, dict)
         }
+
+    def columns(self) -> list[str]:
+        """The fields the token's user shows for this inventory in the web interface, in order."""
+        data = expect_object(self._http.get(COLUMNS_PATH), "the column settings")
+        return self._column_list(data)
+
+    def set_columns(self, fields: Sequence[str]) -> list[str]:
+        """Set the fields the token's user shows for this inventory, in order, and return them.
+
+        Raises:
+            ValueError: ``fields`` is empty.
+            BadRequestError: A field is not in the inventory's field map.
+        """
+        chosen = list(dict.fromkeys(fields))
+        if not chosen:
+            raise ValueError("give at least one field")
+        data = expect_object(self._http.patch(COLUMNS_PATH, json={self._column_key: chosen}), "the column settings")
+        return self._column_list(data)
+
+    @property
+    def _column_key(self) -> str:
+        return "columns" if self.inventory is Inventory.DEVICE else f"{self.inventory.value}_inv_columns"
+
+    def _column_list(self, data: JSON) -> list[str]:
+        columns = data.get(self._column_key)
+        if not isinstance(columns, list):
+            raise InvalidResponseError(f"{COLUMNS_PATH} returned no {self._column_key}")
+        return [str(column) for column in columns]
 
     def _search_body(
         self,

@@ -154,6 +154,15 @@ Searches read the most recent completed discovery. Pass `discovery_id=` to read 
 `search()` pages through at most 50,000 records of a result. Use `scroll()` to read more. A scroll expires if it is
 not continued within two minutes, which raises `ScrollExpiredError`.
 
+### Columns
+
+Each user chooses the fields the web interface shows for an inventory. A search without `fields` returns them.
+
+```python
+octox.inventory.devices.columns()                       # ["Hostname", "OS.Type", ...]
+octox.inventory.devices.set_columns(["Hostname", "OS.Type", "LastSeen"])
+```
+
 ### Tags and notes
 
 Records of every inventory can carry tags and one note. A record is named by the same id `get()` takes: the hostname

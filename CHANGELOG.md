@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `InventoryResource.columns()` and `set_columns()`: the fields the token's user shows for an inventory.
+
 ## [1.0.0rc6] - 2026-12-09
 
 ### Added

@@ -145,3 +145,40 @@ def test_fields_reports_a_missing_field_map(api: responses.RequestsMock, client:
 
     with pytest.raises(InvalidResponseError, match="returned no user_field_map"):
         client.inventory.users.fields()
+
+
+COLUMNS_URL = f"{BASE_URL}/assets/columns"
+SAVED_COLUMNS = {"columns": ["Hostname", "OS.Type"], "certificate_inv_columns": ["Name"], "user_inv_columns": []}
+
+
+@pytest.mark.parametrize(
+    ("inventory", "columns"), [("devices", ["Hostname", "OS.Type"]), ("certificates", ["Name"]), ("users", [])]
+)
+def test_columns_reads_the_users_columns(
+    api: responses.RequestsMock, client: OctoxLabs, inventory: str, columns: list[str]
+) -> None:
+    api.get(COLUMNS_URL, json=SAVED_COLUMNS)
+
+    assert getattr(client.inventory, inventory).columns() == columns
+
+
+def test_columns_reports_a_missing_list(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(COLUMNS_URL, json={"columns": []})
+
+    with pytest.raises(InvalidResponseError, match="returned no service_inv_columns"):
+        client.inventory.services.columns()
+
+
+def test_set_columns_sends_the_inventorys_list(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.patch(
+        COLUMNS_URL,
+        match=[matchers.json_params_matcher({"cryptography_inv_columns": ["Name", "Algorithm"]})],
+        json={"cryptography_inv_columns": ["Name", "Algorithm"]},
+    )
+
+    assert client.inventory.cryptographies.set_columns(["Name", "Algorithm", "Name"]) == ["Name", "Algorithm"]
+
+
+def test_set_columns_needs_a_field(client: OctoxLabs) -> None:
+    with pytest.raises(ValueError, match="give at least one field"):
+        client.inventory.devices.set_columns([])
