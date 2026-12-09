@@ -166,6 +166,21 @@ class InventoryResource(Resource):
         data = expect_object(self._http.patch(COLUMNS_PATH, json={self._column_key: chosen}), "the column settings")
         return self._column_list(data)
 
+    def reset_columns(self) -> list[str]:
+        """Set the token's user's columns back to the default ones, and return them.
+
+        Only the devices inventory's columns can be reset: the server resets no other list yet.
+
+        Raises:
+            ValueError: The inventory is not the devices inventory.
+        """
+        if self.inventory is not Inventory.DEVICE:
+            raise ValueError(
+                f"only the devices inventory's columns can be reset, not the {self.inventory.value} one's"
+            )
+        data = expect_object(self._http.delete(COLUMNS_PATH), "the column settings")
+        return self._column_list(data)
+
     @property
     def _column_key(self) -> str:
         return "columns" if self.inventory is Inventory.DEVICE else f"{self.inventory.value}_inv_columns"

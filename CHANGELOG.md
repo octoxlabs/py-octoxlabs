@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `InventoryResource.reset_columns()`: sets the devices inventory's columns back to the defaults. The server resets
+  no other inventory's columns yet, so other inventories raise `ValueError`.
+
 ## [1.0.0rc7] - 2026-12-09
 
 ### Added

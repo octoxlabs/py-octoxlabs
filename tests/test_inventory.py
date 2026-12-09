@@ -182,3 +182,14 @@ def test_set_columns_sends_the_inventorys_list(api: responses.RequestsMock, clie
 def test_set_columns_needs_a_field(client: OctoxLabs) -> None:
     with pytest.raises(ValueError, match="give at least one field"):
         client.inventory.devices.set_columns([])
+
+
+def test_reset_columns(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.delete(COLUMNS_URL, json={"columns": ["Hostname", "IpAddresses"]})
+
+    assert client.inventory.devices.reset_columns() == ["Hostname", "IpAddresses"]
+
+
+def test_reset_columns_of_another_inventory(client: OctoxLabs) -> None:
+    with pytest.raises(ValueError, match="only the devices inventory's columns can be reset"):
+        client.inventory.users.reset_columns()

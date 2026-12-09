@@ -161,6 +161,7 @@ Each user chooses the fields the web interface shows for an inventory. A search 
 ```python
 octox.inventory.devices.columns()  # ["Hostname", "OS.Type", ...]
 octox.inventory.devices.set_columns(["Hostname", "OS.Type", "LastSeen"])
+octox.inventory.devices.reset_columns()  # back to the defaults; only devices for now
 ```
 
 ### Tags and notes
