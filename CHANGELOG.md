@@ -13,6 +13,13 @@ All notable changes to this project are documented here. The format follows
   delete, split; items, comments and history), `octox.case_labels`, `octox.case_rules` and `octox.teams`. Cases
   are created for device and vulnerability records, by id, by query or by saved query.
 - `octoxlabs.UNSET`: the default of update arguments that `None` clears, for passing "no change" on.
+- Reports: `octox.reports` (list, iter, get, create, wait, download to a file or a stream, delete) and
+  `octox.report_schedules` (list, iter, get). `Inventory.report_name` is the name reports use for an inventory.
+
+### Changed
+
+- Errors of nested serializer fields are named by their path, such as `items: A query is required.`, instead of
+  being shown as JSON.
 
 ## [1.0.0rc6] - 2026-12-09
 

@@ -49,6 +49,10 @@ __all__ = [
     "Note",
     "Permission",
     "Query",
+    "Report",
+    "ReportItem",
+    "ReportSchedule",
+    "ReportStatus",
     "SmtpConfiguration",
     "SyslogConfiguration",
     "SystemInfo",
@@ -129,8 +133,24 @@ class Inventory(StrEnum):
     def from_query_type(cls, query_type: int) -> Inventory | None:
         return _INVENTORIES_BY_QUERY_TYPE.get(query_type)
 
+    @property
+    def report_name(self) -> str:
+        """The name reports use for this inventory, such as ``devices``."""
+        return _REPORT_NAMES[self]
+
+    @classmethod
+    def from_report_name(cls, name: Any) -> Inventory | None:
+        return _INVENTORIES_BY_REPORT_NAME.get(name) if isinstance(name, str) else None
+
 
 _QUERY_TYPES: dict[Inventory, int] = {inventory: number for number, inventory in enumerate(Inventory, start=1)}
+_REPORT_NAMES: dict[Inventory, str] = {
+    inventory: {Inventory.POLICY: "policies", Inventory.CRYPTOGRAPHY: "cryptographies"}.get(
+        inventory, f"{inventory.value}s"
+    )
+    for inventory in Inventory
+}
+_INVENTORIES_BY_REPORT_NAME: dict[str, Inventory] = {name: inventory for inventory, name in _REPORT_NAMES.items()}
 _INVENTORIES_BY_QUERY_TYPE: dict[int, Inventory] = {number: inventory for inventory, number in _QUERY_TYPES.items()}
 
 
@@ -1289,5 +1309,167 @@ class Team:
                 if member
             ],
             member_count=_int(data.get("member_count")) or 0,
+            raw=data,
+        )
+
+
+# -- Reports --------------------------------------------------------------------------------------------------------
+
+
+class ReportStatus(_OpenIntEnum):
+    PROCESSING = 1
+    DONE = 2
+    FAILED = 3
+    PARTIALLY_SUCCESS = 4
+    """Some of the report's files were made, some failed."""
+
+    @property
+    def is_finished(self) -> bool:
+        return self is not ReportStatus.PROCESSING
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReportItem:
+    """A file of a report: what it holds, from which queries or dashboards, in which format."""
+
+    id: int
+    title: str
+    template: str
+    """``query_report``, ``adapter_by_device``, ``vulnerability_by_device``, ``software_by_device``,
+    ``device_by_software``, ``group_by``, ``vulnerable_software_by_device``, ``health_check`` or ``cbom``."""
+    report_format: str
+    """``csv``, ``pdf``, ``excel`` or ``json``."""
+    inventory: Inventory | None
+    query_ids: list[str]
+    query_names: list[str]
+    dashboard_ids: list[int]
+    dashboard_names: list[str]
+    fields: list[str]
+    options: JSON
+    discovery_id: int | None
+    file_name: str | None
+    status: ReportStatus
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        options = data.get("options")
+        return cls(
+            id=data["id"],
+            title=data.get("title") or "",
+            template=data.get("template") or "",
+            report_format=data.get("report_format") or "",
+            inventory=Inventory.from_report_name(data.get("inventory")),
+            query_ids=_str_list(data.get("queries_ids")),
+            query_names=_str_list(data.get("queries_names")),
+            dashboard_ids=_int_list(data.get("dashboards_ids")),
+            dashboard_names=_str_list(data.get("dashboards_names")),
+            fields=_str_list(data.get("report_fields")),
+            options=options if isinstance(options, dict) else {},
+            discovery_id=_int(data.get("discovery")),
+            file_name=data.get("file_name") or None,
+            status=ReportStatus(_int(data.get("status")) or ReportStatus.PROCESSING),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Report:
+    """A report: one or more files made from queries or dashboards, now or on a schedule."""
+
+    id: int
+    title: str
+    description: str
+    status: ReportStatus
+    items: list[ReportItem]
+    discovery_id: int | None
+    """The discovery the report reads; ``None`` for the last one."""
+    schedule_id: int | None
+    schedule_name: str | None
+    parent_id: int | None
+    """For a run of a schedule, the schedule's initial report."""
+    is_initial: bool
+    """Whether this is a schedule's initial report, which the runs copy and which cannot be deleted."""
+    is_public: bool
+    created_by: str | None
+    """Full name of the user who made the report. Not returned by create."""
+    created_at: datetime | None
+    updated_at: datetime | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def is_finished(self) -> bool:
+        return self.status.is_finished
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        items = data.get("items")
+        return cls(
+            id=data["id"],
+            title=data.get("title") or "",
+            description=data.get("description") or "",
+            status=ReportStatus(_int(data.get("status")) or ReportStatus.PROCESSING),
+            items=[ReportItem.from_api(item) for item in items if isinstance(item, dict)]
+            if isinstance(items, list)
+            else [],
+            discovery_id=_int(data.get("discovery")),
+            schedule_id=_int(data.get("schedule")),
+            schedule_name=data.get("schedule_name") or None,
+            parent_id=_int(data.get("parent")),
+            is_initial=bool(data.get("is_initial")),
+            is_public=bool(data.get("is_public")),
+            created_by=(data.get("user_full_name") or "").strip() or None,
+            created_at=_datetime(data.get("timestamp")),
+            updated_at=_datetime(data.get("updated_at")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReportSchedule:
+    """When a report is made again: weekly on some days, monthly, or every so many weeks."""
+
+    id: int
+    name: str
+    enabled: bool
+    schedule_type: str
+    """``weekly``, ``monthly`` (the first given weekday of the month) or ``interval_weeks``."""
+    days: list[int]
+    """Days of the week, 0 for Sunday to 6 for Saturday."""
+    at: time | None
+    """The time of day, in the server's time zone."""
+    interval_weeks: int | None
+    initial_report_id: int | None
+    description: str
+    query_names: list[str]
+    dashboard_names: list[str]
+    sent_via_email: bool
+    created_by: str | None
+    updated_at: datetime | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        days = str(data.get("days") or "*")
+        start = data.get("start_time")
+        try:
+            at = time.fromisoformat(start) if isinstance(start, str) and start else None
+        except ValueError:
+            at = None
+        return cls(
+            id=data["id"],
+            name=data.get("name") or "",
+            enabled=bool(data.get("enabled")),
+            schedule_type=data.get("schedule_type") or "weekly",
+            days=list(EVERY_DAY) if days == "*" else [int(day) for day in days.split(",") if day.strip().isdigit()],
+            at=at,
+            interval_weeks=_int(data.get("interval_weeks")),
+            initial_report_id=_int(data.get("initial_report")),
+            description=data.get("description") or "",
+            query_names=_str_list(data.get("queries_names")),
+            dashboard_names=_str_list(data.get("dashboards_names")),
+            sent_via_email=bool(data.get("sent_via_email")),
+            created_by=(data.get("created_by_full_name") or "").strip() or None,
+            updated_at=_datetime(data.get("updated_at")),
             raw=data,
         )

@@ -18,6 +18,7 @@ from octoxlabs.resources.devices import DeviceRelationsResource, MergeRecommenda
 from octoxlabs.resources.discoveries import DiscoveriesResource
 from octoxlabs.resources.inventory import InventoryNamespace, InventoryResource
 from octoxlabs.resources.queries import QueriesResource
+from octoxlabs.resources.reports import ReportSchedulesResource, ReportsResource
 from octoxlabs.resources.users import GroupsResource, PermissionsResource, Role, UsersResource
 
 __all__ = [
@@ -42,6 +43,8 @@ __all__ = [
     "NotesResource",
     "PermissionsResource",
     "QueriesResource",
+    "ReportSchedulesResource",
+    "ReportsResource",
     "Role",
     "SmtpResource",
     "SyslogResource",

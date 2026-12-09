@@ -209,6 +209,28 @@ def test_field_errors_are_named_in_the_message(api: responses.RequestsMock, clie
     assert excinfo.value.message == "password: Too short. No digit.; email: Taken."
 
 
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ({"items": {"0": {"detail": ["A query is required."]}}}, "items: A query is required."),
+        (
+            {"items": [{"title": ["Too long."], "options": {"field": "Unknown."}}]},
+            "items.title: Too long.; items.options.field: Unknown.",
+        ),
+        ({"source": {"non_field_errors": ["Give one."]}, "title": "Blank."}, "source: Give one.; title: Blank."),
+    ],
+)
+def test_nested_field_errors_are_named_by_their_path(
+    api: responses.RequestsMock, client: OctoxLabs, body: dict[str, object], message: str
+) -> None:
+    api.get(PING_URL, status=400, json=body)
+
+    with pytest.raises(BadRequestError) as excinfo:
+        client.ping()
+
+    assert excinfo.value.message == message
+
+
 @pytest.mark.parametrize("body", [{"hostnames": ["a"], "relations": [1]}, {"name": []}, {"rows": [{"a": 1}]}])
 def test_other_error_bodies_are_the_message_as_json(
     api: responses.RequestsMock, client: OctoxLabs, body: dict[str, object]

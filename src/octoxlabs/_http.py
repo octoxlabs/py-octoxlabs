@@ -9,6 +9,8 @@ import platform
 import threading
 import time
 import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlsplit, urlunsplit
 
@@ -101,20 +103,45 @@ def _error_message(response: requests.Response, body: Any) -> str:
         if isinstance(body, dict) and body.get(key):
             reason = body[key]
             return "; ".join(map(str, reason)) if isinstance(reason, list) else str(reason)
-    if isinstance(body, dict) and body and all(_is_messages(value) for value in body.values()):
-        # A serializer's field errors: {"password": ["Too short.", "No digit."]}.
-        return "; ".join(
-            f"{field}: {' '.join(value) if isinstance(value, list) else value}" for field, value in body.items()
-        )
+    messages = _field_messages(body, "") if isinstance(body, dict) else None
+    if messages:
+        # A serializer's field errors, nested for nested serializers: {"password": ["Too short.", "No digit."]},
+        # {"items": {"0": {"detail": ["A query is required."]}}}.
+        return "; ".join(f"{path}: {message}" if path else message for path, message in messages)
     if isinstance(body, dict | list):
         return json.dumps(body, ensure_ascii=False)
     return response.reason or f"HTTP {response.status_code}"
 
 
-def _is_messages(value: Any) -> bool:
-    return isinstance(value, str) or (
-        isinstance(value, list) and bool(value) and all(isinstance(item, str) for item in value)
-    )
+def _field_messages(value: Any, path: str) -> list[tuple[str, str]] | None:
+    """``(field path, message)`` pairs of a serializer's errors, or ``None`` when ``value`` is not made of them.
+
+    Item numbers and the ``detail`` and ``non_field_errors`` keys are left out of the path: they say nothing a
+    reader needs.
+    """
+    if isinstance(value, str):
+        return [(path, value)]
+    if isinstance(value, list) and value and all(isinstance(item, str) for item in value):
+        return [(path, " ".join(value))]
+    if isinstance(value, list) and value:
+        entries: list[tuple[str, Any]] = [("", item) for item in value]
+    elif isinstance(value, dict) and value:
+        entries = list(value.items())
+    else:
+        return None
+    messages: list[tuple[str, str]] = []
+    for key, item in entries:
+        name = str(key)
+        inner = path if not name or name.isdigit() or name in ("detail", "non_field_errors") else _join(path, name)
+        found = _field_messages(item, inner)
+        if found is None:
+            return None
+        messages.extend(found)
+    return messages
+
+
+def _join(path: str, name: str) -> str:
+    return f"{path}.{name}" if path else name
 
 
 def _decode_body(response: requests.Response) -> Any:
@@ -235,14 +262,39 @@ class HTTPClient:
             response = self._send(method, url, params=params, json=json, authenticated=True)
         return self._handle(response, method, url)
 
+    @contextmanager
+    def stream(self, method: str, path: str, *, json: Any = None) -> Iterator[requests.Response]:
+        """Send a request and yield its response unread, to read a large body in chunks. Failures raise as for
+        :meth:`request`; the response is closed when the block ends."""
+        url = f"{self.base_url}{path}"
+        response = self._send(method, url, params=None, json=json, authenticated=True, stream=True)
+        if response.status_code == 401:
+            response.close()
+            logger.debug("Access token refused; exchanging the API token again")
+            self._invalidate_access_token()
+            response = self._send(method, url, params=None, json=json, authenticated=True, stream=True)
+        try:
+            if response.status_code >= 400:
+                self._handle(response, method, url)
+            yield response
+        finally:
+            response.close()
+
     def _send(
-        self, method: str, url: str, *, params: dict[str, Any] | None, json: Any, authenticated: bool
+        self,
+        method: str,
+        url: str,
+        *,
+        params: dict[str, Any] | None,
+        json: Any,
+        authenticated: bool,
+        stream: bool = False,
     ) -> requests.Response:
         headers = {"Authorization": f"Bearer {self._get_access_token()}"} if authenticated else None
         started = time.monotonic()
         try:
             response = self._session.request(
-                method, url, params=params, json=json, headers=headers, timeout=self.timeout
+                method, url, params=params, json=json, headers=headers, timeout=self.timeout, stream=stream
             )
         except requests.Timeout as exc:
             raise APITimeoutError(f"{method} {url} timed out after {self.timeout} seconds") from exc

@@ -229,6 +229,8 @@ octox.device_relations.delete(relation.id)
 | `octox.case_labels` | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.case_rules`  | `list`, `iter`, `get`, `create`, `update`, `delete`, `run`         |
 | `octox.teams`       | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
+| `octox.reports`     | `list`, `iter`, `get`, `create`, `wait`, `download`, `download_to`, `delete` |
+| `octox.report_schedules` | `list`, `iter`, `get`                                         |
 
 `users`, `groups` and `permissions` manage the platform's user accounts, not the user inventory. `companies` and
 `domains` list tenants and are available only on the root company's address.
@@ -282,6 +284,8 @@ model leaves out the license text and its key.
 Cases track device and vulnerability records. A case takes its id or key wherever a case is named:
 
 ```python
+from octoxlabs.models import CasePriority, CaseStatus
+
 team = octox.teams.find("SOC")
 created = octox.cases.create(
     "Patch the web servers",
@@ -302,6 +306,19 @@ octox.cases.update("OCM-12", status=CaseStatus.VERIFICATION)
 A vulnerability source (`inventory="vulnerability"`) tracks the devices the vulnerabilities are on, one item per
 vulnerability and device; `cases.preview()` counts them without creating anything. Descriptions and comments are
 HTML limited to paragraphs, headings, lists, links, emphasis and code.
+
+Reports are made in the background, then downloaded as a zip of their files:
+
+```python
+from octoxlabs.models import ReportStatus
+
+report = octox.reports.create(
+    "Linux servers", report_format="csv", query="OS.Type = Linux", fields=["Hostname", "IpAddresses"]
+)
+report = octox.reports.wait(report.id)
+if report.status is ReportStatus.DONE:
+    path = octox.reports.download(report.id, "reports/")  # reports/octox_Linux-servers_..._7.zip
+```
 
 `octox.me()` returns the user the API token belongs to, with the role, groups and permissions the token acts with.
 

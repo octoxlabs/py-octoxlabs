@@ -29,6 +29,8 @@ from octoxlabs.resources import (
     NotesResource,
     PermissionsResource,
     QueriesResource,
+    ReportSchedulesResource,
+    ReportsResource,
     SmtpResource,
     SyslogResource,
     SystemResource,
@@ -108,6 +110,8 @@ class OctoxLabs:
         case_labels: Labels put on cases.
         case_rules: Rules that open cases for a saved query after every discovery.
         teams: Teams cases are assigned to.
+        reports: Reports made from queries or dashboards: create, wait for and download them.
+        report_schedules: Schedules that make a report again.
     """
 
     def __init__(
@@ -158,6 +162,8 @@ class OctoxLabs:
         self.case_labels = CaseLabelsResource(self._http)
         self.case_rules = CaseRulesResource(self._http)
         self.teams = TeamsResource(self._http)
+        self.reports = ReportsResource(self._http)
+        self.report_schedules = ReportSchedulesResource(self._http)
 
     @classmethod
     def from_env(
