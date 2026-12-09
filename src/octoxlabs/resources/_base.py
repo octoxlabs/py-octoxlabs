@@ -38,6 +38,21 @@ def compact(**values: Any) -> dict[str, Any]:
     return {key: value for key, value in values.items() if value is not None}
 
 
+class Unset:
+    """The default of an argument that can be set to ``None``: leave the value as it is."""
+
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+UNSET: Final = Unset()
+
+
+def changes(**values: Any) -> dict[str, Any]:
+    """The given values without the ones left :data:`UNSET`; ``None`` stays, to clear a value."""
+    return {key: value for key, value in values.items() if value is not UNSET}
+
+
 def path_segment(value: str | int) -> str:
     """Quote an identifier for use as a single URL path segment."""
     return quote(str(value), safe="")

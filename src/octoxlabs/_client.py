@@ -11,6 +11,9 @@ from octoxlabs.models import CurrentUser
 from octoxlabs.resources import (
     AdaptersResource,
     AdvancedConfigurationResource,
+    CaseLabelsResource,
+    CaseRulesResource,
+    CasesResource,
     CompaniesResource,
     ConnectionsResource,
     DashboardsResource,
@@ -30,6 +33,7 @@ from octoxlabs.resources import (
     SyslogResource,
     SystemResource,
     TagsResource,
+    TeamsResource,
     UsersResource,
 )
 from octoxlabs.resources._base import expect_object
@@ -100,6 +104,10 @@ class OctoxLabs:
         ldap_configuration: Sign-in with directory passwords; read-only.
         smtp: The mail server the platform sends through.
         syslog: The syslog server the platform sends its activity to.
+        cases: Cases: work on device and vulnerability records, with their items, comments and history.
+        case_labels: Labels put on cases.
+        case_rules: Rules that open cases for a saved query after every discovery.
+        teams: Teams cases are assigned to.
     """
 
     def __init__(
@@ -146,6 +154,10 @@ class OctoxLabs:
         self.ldap_configuration = LdapConfigurationResource(self._http)
         self.smtp = SmtpResource(self._http)
         self.syslog = SyslogResource(self._http)
+        self.cases = CasesResource(self._http)
+        self.case_labels = CaseLabelsResource(self._http)
+        self.case_rules = CaseRulesResource(self._http)
+        self.teams = TeamsResource(self._http)
 
     @classmethod
     def from_env(

@@ -27,9 +27,11 @@ from octoxlabs.exceptions import (
     ServerError,
     WaitTimeoutError,
 )
+from octoxlabs.resources._base import UNSET
 from octoxlabs.token_cache import TokenCache
 
 __all__ = [
+    "UNSET",
     "APIConnectionError",
     "APIError",
     "APITimeoutError",

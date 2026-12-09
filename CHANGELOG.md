@@ -9,6 +9,10 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - `InventoryResource.columns()` and `set_columns()`: the fields the token's user shows for an inventory.
+- Case management: `octox.cases` (list, counts, get, preview, create, wait for a background creation, update,
+  delete, split; items, comments and history), `octox.case_labels`, `octox.case_rules` and `octox.teams`. Cases
+  are created for device and vulnerability records, by id, by query or by saved query.
+- `octoxlabs.UNSET`: the default of update arguments that `None` clears, for passing "no change" on.
 
 ## [1.0.0rc6] - 2026-12-09
 

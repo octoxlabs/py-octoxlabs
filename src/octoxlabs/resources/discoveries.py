@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import time
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
 from octoxlabs._pagination import Page
-from octoxlabs.exceptions import WaitTimeoutError
+from octoxlabs._waiting import wait_until
 from octoxlabs.models import Discovery, DiscoveryStatus
 from octoxlabs.resources._base import (
     DEFAULT_PAGE_SIZE,
@@ -96,26 +95,14 @@ class DiscoveriesResource(ModelResource[Discovery]):
             WaitTimeoutError: The discovery did not finish within ``timeout``. ``last`` holds it as last seen.
             ValueError: ``interval`` or ``timeout`` is not greater than 0.
         """
-        if interval <= 0:
-            raise ValueError(f"interval must be greater than 0, got {interval}")
-        if timeout is not None and timeout <= 0:
-            raise ValueError(f"timeout must be greater than 0, got {timeout}")
-        deadline = None if timeout is None else time.monotonic() + timeout
-        while True:
-            discovery = self.get(discovery_id)
-            if on_update is not None:
-                on_update(discovery)
-            if discovery.is_finished:
-                return discovery
-            pause = interval
-            if deadline is not None:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise WaitTimeoutError(
-                        f"Discovery {discovery_id} did not finish within {timeout:g} seconds", last=discovery
-                    )
-                pause = min(interval, remaining)
-            time.sleep(pause)
+        return wait_until(
+            lambda: self.get(discovery_id),
+            lambda discovery: discovery.is_finished,
+            interval=interval,
+            timeout=timeout,
+            on_update=on_update,
+            what=f"Discovery {discovery_id}",
+        )
 
     @staticmethod
     def _filters(statuses: Iterable[DiscoveryStatus] | None, adapterized: bool | None) -> dict[str, Any]:

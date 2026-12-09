@@ -9,14 +9,26 @@ the field map of each installation, so they are returned as plain dictionaries.
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from enum import IntEnum, StrEnum
 from typing import Any, Self
 
 __all__ = [
     "Adapter",
     "AdapterStatus",
+    "Case",
+    "CaseComment",
+    "CaseCreation",
+    "CaseHistoryEntry",
+    "CaseItem",
+    "CaseJob",
+    "CaseLabel",
+    "CasePriority",
+    "CaseRule",
+    "CaseStatus",
+    "CaseTargets",
     "Company",
     "Connection",
     "ConnectionTest",
@@ -41,6 +53,7 @@ __all__ = [
     "SyslogConfiguration",
     "SystemInfo",
     "Tag",
+    "Team",
     "User",
 ]
 
@@ -56,6 +69,19 @@ class _OpenIntEnum(IntEnum):
             return None
         member = int.__new__(cls, value)
         member._name_ = f"UNKNOWN_{value}"
+        member._value_ = value
+        return member
+
+
+class _OpenStrEnum(StrEnum):
+    """A ``StrEnum`` that accepts values it does not know, so a newer server never breaks parsing."""
+
+    @classmethod
+    def _missing_(cls, value: object) -> Self | None:
+        if not isinstance(value, str):
+            return None
+        member = str.__new__(cls, value)
+        member._name_ = f"UNKNOWN_{value.upper()}"
         member._value_ = value
         return member
 
@@ -883,5 +909,385 @@ class SyslogConfiguration:
             protocol=str(data.get("protocol") or ""),
             send_user_activities=bool(data.get("send_user_activities")),
             send_discovery_logs=bool(data.get("send_discovery_logs")),
+            raw=data,
+        )
+
+
+# -- Case management -----------------------------------------------------------------------------------------------
+
+
+class CaseStatus(_OpenStrEnum):
+    """Where a case stands on the board."""
+
+    BACKLOG = "backlog"
+    TODO = "todo"
+    IN_PROGRESS = "in_progress"
+    VERIFICATION = "verification"
+    DONE = "done"
+    CANCELLED = "cancelled"
+
+    @property
+    def is_open(self) -> bool:
+        return self not in (CaseStatus.DONE, CaseStatus.CANCELLED)
+
+
+class CasePriority(_OpenIntEnum):
+    LOW = 1
+    MEDIUM = 2
+    HIGH = 3
+    CRITICAL = 4
+
+
+def _date(value: Any) -> date | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        return None
+
+
+def _ref(value: Any) -> NamedRef | None:
+    """``{"id", "name"}`` as a reference; ``None`` for anything else."""
+    if not isinstance(value, dict) or "id" not in value:
+        return None
+    return NamedRef(id=value["id"], name=str(value.get("name") or ""))
+
+
+def _user_ref(value: Any) -> NamedRef | None:
+    """A user summary, ``{"id", "username", ...}``, as a reference named by its username."""
+    if not isinstance(value, dict) or "id" not in value:
+        return None
+    return NamedRef(id=value["id"], name=str(value.get("username") or ""))
+
+
+def _inventory(value: Any) -> Inventory | None:
+    return Inventory.from_query_type(value) if isinstance(value, int) else None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseLabel:
+    id: int
+    name: str
+    color: str
+    case_count: int | None
+    """The cases the token's user can see that carry the label; only in label lists."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            name=str(data.get("name") or ""),
+            color=str(data.get("color") or ""),
+            case_count=_int(data.get("case_count")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Case:
+    """Tracked work on inventory records: assigned to a user and/or a team, moving through statuses."""
+
+    id: int
+    key: str
+    """``OCM-<id>``."""
+    title: str
+    description: str
+    """Rich text: a limited set of HTML tags."""
+    status: CaseStatus
+    priority: CasePriority
+    assignee: NamedRef | None
+    """``name`` is the username."""
+    team: NamedRef | None
+    due_date: date | None
+    completed_at: datetime | None
+    labels: list[CaseLabel]
+    resolved_items: int
+    total_items: int
+    asset_count: int | None
+    """Distinct records: a vulnerability case has one item per vulnerability and device, and counts devices."""
+    related_cases: list[NamedRef]
+    """Only when a single case is fetched; ``name`` is the key."""
+    rule: NamedRef | None
+    """The case rule that opened the case."""
+    external_issue_key: str | None
+    external_issue_url: str | None
+    created_by: NamedRef | None
+    created_at: datetime | None
+    updated_at: datetime | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        progress = _section(data, "progress")
+        issue = _section(data, "external_issue")
+        related = data.get("related_cases")
+        return cls(
+            id=data["id"],
+            key=str(data.get("key") or f"OCM-{data['id']}"),
+            title=str(data.get("title") or ""),
+            description=str(data.get("description") or ""),
+            status=CaseStatus(data.get("status") or CaseStatus.BACKLOG),
+            priority=CasePriority(data.get("priority") or CasePriority.MEDIUM),
+            assignee=_user_ref(data.get("assignee")),
+            team=_ref(data.get("team")),
+            due_date=_date(data.get("due_date")),
+            completed_at=_datetime(data.get("completed_at")),
+            labels=[CaseLabel.from_api(item) for item in data.get("labels") or [] if isinstance(item, dict)],
+            resolved_items=_int(progress.get("resolved")) or 0,
+            total_items=_int(progress.get("total")) or 0,
+            asset_count=_int(data.get("asset_count")),
+            related_cases=[
+                NamedRef(id=item["id"], name=str(item.get("key") or ""))
+                for item in (related if isinstance(related, list) else [])
+                if isinstance(item, dict)
+            ],
+            rule=_ref(data.get("rule")),
+            external_issue_key=issue.get("key"),
+            external_issue_url=issue.get("url"),
+            created_by=_user_ref(data.get("user")),
+            created_at=_datetime(data.get("created_at")),
+            updated_at=_datetime(data.get("updated_at")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseItem:
+    """A record a case tracks. A vulnerability case has one item per vulnerability and device."""
+
+    id: int
+    inventory: Inventory | None
+    primary_key: str
+    """The record's id in its inventory: the hostname of a device."""
+    display_name: str
+    source_inventory: Inventory | None
+    source_key: str
+    """What brought the record in: the CVE, or a pentest finding's ``PT-`` id, of a vulnerability case."""
+    finding_title: str
+    is_resolved: bool
+    resolved_at: datetime | None
+    resolved_by: NamedRef | None
+    missing_since: datetime | None
+    """When the record left the inventory, if it did."""
+    owner: str | None
+    owner_group: str | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            inventory=_inventory(data.get("inventory")),
+            primary_key=str(data.get("primary_key") or ""),
+            display_name=str(data.get("display_name") or ""),
+            source_inventory=_inventory(data.get("source_inventory")),
+            source_key=str(data.get("source_key") or ""),
+            finding_title=str(data.get("finding_title") or ""),
+            is_resolved=bool(data.get("is_resolved")),
+            resolved_at=_datetime(data.get("resolved_at")),
+            resolved_by=_user_ref(data.get("resolved_by")),
+            missing_since=_datetime(data.get("missing_since")),
+            owner=data.get("owner"),
+            owner_group=data.get("owner_group"),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseComment:
+    id: int
+    body: str
+    """Rich text: a limited set of HTML tags."""
+    parent_id: int | None
+    """The thread a reply belongs to."""
+    thread_resolved: bool
+    author: NamedRef | None
+    created_at: datetime | None
+    updated_at: datetime | None
+    replies: list[CaseComment]
+    """Of a top-level comment."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            body=str(data.get("body") or ""),
+            parent_id=_int(data.get("parent")),
+            thread_resolved=bool(data.get("thread_resolved")),
+            author=_user_ref(data.get("author")),
+            created_at=_datetime(data.get("created_at")),
+            updated_at=_datetime(data.get("updated_at")),
+            replies=[cls.from_api(item) for item in data.get("replies") or [] if isinstance(item, dict)],
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseHistoryEntry:
+    """A change to a case. Assignees, teams and labels come as ``{"id", ...}`` summaries."""
+
+    id: int
+    field: str
+    origin: str
+    """``user``, ``system``, or the external service that made the change."""
+    old_value: Any
+    new_value: Any
+    user: NamedRef | None
+    created_at: datetime | None
+    # "field" names the changed attribute here, so the dataclass helper is reached through its module.
+    raw: JSON = dataclasses.field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            field=str(data.get("field") or ""),
+            origin=str(data.get("origin") or ""),
+            old_value=data.get("old_value"),
+            new_value=data.get("new_value"),
+            user=_user_ref(data.get("user")),
+            created_at=_datetime(data.get("created_at")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseTargets:
+    """What a case source resolves to, without creating anything."""
+
+    source_count: int
+    """The records the source names: devices, or vulnerabilities."""
+    item_count: int
+    """The items a case would track: one per vulnerability and device for vulnerabilities."""
+    target_count: int
+    """The distinct records the items are on."""
+    sample: list[JSON]
+    """The first 20 items, as ``{"primary_key", "display_name", "source_key", ...}``."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            source_count=_int(data.get("source_count")) or 0,
+            item_count=_int(data.get("item_count")) or 0,
+            target_count=_int(data.get("target_count")) or 0,
+            sample=[item for item in data.get("sample") or [] if isinstance(item, dict)],
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseJob:
+    """Cases being created in the background, for large selections."""
+
+    id: str
+    status: str
+    """``processing``, ``completed`` or ``failed``."""
+    case_ids: list[int]
+    detail: str
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def is_finished(self) -> bool:
+        return self.status != "processing"
+
+    @classmethod
+    def from_api(cls, job_id: str, data: JSON) -> Self:
+        return cls(
+            id=job_id,
+            status=str(data.get("status") or "processing"),
+            case_ids=_int_list(data.get("case_ids")),
+            detail=str(data.get("detail") or ""),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseCreation:
+    """The result of creating cases: the cases, or the background job creating them for a large selection."""
+
+    cases: list[Case]
+    job_id: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseRule:
+    """Opens cases for the records of a saved query after every discovery."""
+
+    id: int
+    name: str
+    enabled: bool
+    query_id: str
+    mode: str
+    """``single``, ``per_target`` or ``per_owner``."""
+    title: str
+    """The case title, where ``{count}`` and ``{query}`` are filled in."""
+    description: str
+    priority: CasePriority
+    assignee_id: int | None
+    team_id: int | None
+    due_in_days: int | None
+    label_ids: list[int]
+    last_run_at: datetime | None
+    last_run_result: JSON
+    open_case_count: int | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        result = data.get("last_run_result")
+        return cls(
+            id=data["id"],
+            name=str(data.get("name") or ""),
+            enabled=bool(data.get("enabled")),
+            query_id=str(data.get("query") or ""),
+            mode=str(data.get("mode") or "single"),
+            title=str(data.get("title") or ""),
+            description=str(data.get("description") or ""),
+            priority=CasePriority(data.get("priority") or CasePriority.MEDIUM),
+            assignee_id=_int(data.get("assignee")),
+            team_id=_int(data.get("team")),
+            due_in_days=_int(data.get("due_in_days")),
+            label_ids=_int_list(data.get("labels")),
+            last_run_at=_datetime(data.get("last_run_at")),
+            last_run_result=result if isinstance(result, dict) else {},
+            open_case_count=_int(data.get("open_case_count")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Team:
+    """A team cases are assigned to. Teams form a tree: a lead sees the cases of every team below."""
+
+    id: int
+    name: str
+    email: str
+    parent_id: int | None
+    lead: NamedRef | None
+    """``name`` is the username, as for the members."""
+    members: list[NamedRef]
+    member_count: int
+    """The members and the lead."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        members = data.get("members")
+        return cls(
+            id=data["id"],
+            name=str(data.get("name") or ""),
+            email=str(data.get("email") or ""),
+            parent_id=_int(data.get("parent")),
+            lead=_user_ref(data.get("lead")),
+            members=[
+                member
+                for member in (_user_ref(item) for item in (members if isinstance(members, list) else []))
+                if member
+            ],
+            member_count=_int(data.get("member_count")) or 0,
             raw=data,
         )

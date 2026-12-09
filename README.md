@@ -159,7 +159,7 @@ not continued within two minutes, which raises `ScrollExpiredError`.
 Each user chooses the fields the web interface shows for an inventory. A search without `fields` returns them.
 
 ```python
-octox.inventory.devices.columns()                       # ["Hostname", "OS.Type", ...]
+octox.inventory.devices.columns()  # ["Hostname", "OS.Type", ...]
 octox.inventory.devices.set_columns(["Hostname", "OS.Type", "LastSeen"])
 ```
 
@@ -225,6 +225,10 @@ octox.device_relations.delete(relation.id)
 | `octox.ldap_configuration` | `get`                                                       |
 | `octox.smtp`        | `get`, `update`, `test`                                            |
 | `octox.syslog`      | `get`, `update`, `test`                                            |
+| `octox.cases`       | `list`, `iter`, `counts`, `get`, `preview`, `create`, `job`, `wait_for_job`, `update`, `delete`, `split`, `items`, `add_items`, `resolve_items`, `remove_items`, `comments`, `add_comment`, `history`, … |
+| `octox.case_labels` | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
+| `octox.case_rules`  | `list`, `iter`, `get`, `create`, `update`, `delete`, `run`         |
+| `octox.teams`       | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 
 `users`, `groups` and `permissions` manage the platform's user accounts, not the user inventory. `companies` and
 `domains` list tenants and are available only on the root company's address.
@@ -274,6 +278,30 @@ print(octox.license.get().remaining_days, octox.system.info().disk_usage)
 `smtp.update()` keeps the stored password unless one is given, even when the host changes: give it again when
 pointing the platform at another mail server. `smtp.test()` sends a test mail with the stored settings. The license
 model leaves out the license text and its key.
+
+Cases track device and vulnerability records. A case takes its id or key wherever a case is named:
+
+```python
+team = octox.teams.find("SOC")
+created = octox.cases.create(
+    "Patch the web servers",
+    team_id=team.id,
+    priority=CasePriority.HIGH,
+    query="OS.Type = Linux and Hostname = web*",
+)
+if created.job_id:  # large selections are created in the background
+    job = octox.cases.wait_for_job(created.job_id)
+    cases = list(octox.cases.iter(keys=job.case_ids))
+else:
+    cases = created.cases
+
+octox.cases.add_comment("OCM-12", "<p>Rebooted, waiting for the next discovery.</p>")
+octox.cases.update("OCM-12", status=CaseStatus.VERIFICATION)
+```
+
+A vulnerability source (`inventory="vulnerability"`) tracks the devices the vulnerabilities are on, one item per
+vulnerability and device; `cases.preview()` counts them without creating anything. Descriptions and comments are
+HTML limited to paragraphs, headings, lists, links, emphasis and code.
 
 `octox.me()` returns the user the API token belongs to, with the role, groups and permissions the token acts with.
 

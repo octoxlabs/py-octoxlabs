@@ -323,7 +323,7 @@ class FakeClock:
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
     fake = FakeClock()
-    monkeypatch.setattr("octoxlabs.resources.discoveries.time", fake)
+    monkeypatch.setattr("octoxlabs._waiting.time", fake)
     return fake
 
 
