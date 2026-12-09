@@ -34,11 +34,26 @@ CHUNK_SIZE: Final = 64 * 1024
 _FILE_NAME = re.compile(r"""filename\*?=(?:UTF-8'')?"?([^";]+)"?""", re.IGNORECASE)
 
 
+# Characters no file name may hold on Windows; the server takes report names from their titles.
+_UNSAFE_CHARACTERS = re.compile(r'[<>:"|?*\x00-\x1f]')
+_RESERVED_NAMES: Final = frozenset(
+    {"CON", "PRN", "AUX", "NUL", *(f"COM{n}" for n in range(1, 10)), *(f"LPT{n}" for n in range(1, 10))}
+)
+
+
 def _file_name(content_disposition: str | None, report_id: int) -> str:
-    """The name the server gives the file, without any directory, or a name of the report's id."""
+    """The name the server gives the file, made safe on every platform, or a name of the report's id.
+
+    Directories are dropped, characters Windows refuses become ``_``, and trailing dots and spaces go.
+    """
     match = _FILE_NAME.search(content_disposition or "")
-    name = Path(match[1].strip()).name if match else ""
-    return name if name not in ("", ".", "..") else f"report-{report_id}.zip"
+    name = re.split(r"[/\\]", match[1].strip())[-1] if match else ""
+    name = _UNSAFE_CHARACTERS.sub("_", name).rstrip(" .")
+    if not name.strip("."):
+        return f"report-{report_id}.zip"
+    if name.split(".")[0].upper() in _RESERVED_NAMES:
+        name = f"_{name}"
+    return name
 
 
 class ReportsResource(ModelResource[Report]):

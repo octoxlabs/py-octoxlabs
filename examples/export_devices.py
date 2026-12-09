@@ -1,6 +1,10 @@
-"""Export every device matching a query to a CSV file.
+"""Export every device matching a query as CSV, on standard output.
 
-OCTOXLABS_URL=https://octox.example.com OCTOXLABS_TOKEN=... python examples/export_devices.py "OS.Type = windows"
+    python examples/export_devices.py "OS.Type = Windows" > windows.csv
+
+Reads the instance's address and the API token from OCTOXLABS_URL and OCTOXLABS_TOKEN. The query is in the Octox
+Labs query language; without one, every device is exported. ``scroll()`` fetches the devices in batches as they are
+written, so the export can be as large as the inventory.
 """
 
 from __future__ import annotations

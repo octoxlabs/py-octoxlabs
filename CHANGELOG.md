@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Examples: an inventory summary, scrolling one batch per run, a dashboard's data, making and downloading a report,
+  and a file-based token cache. `examples/README.md` lists them.
+
+### Fixed
+
+- `reports.download()` saves under a name that is valid on every platform: the server names reports after their
+  titles, and a title such as `Devices: Linux` held a character Windows refuses.
+
 ## [1.0.0rc10] - 2026-12-09
 
 ### Added

@@ -236,6 +236,11 @@ def test_download_into_a_directory(api: responses.RequestsMock, client: OctoxLab
     ("disposition", "name"),
     [
         ('attachment; filename="../../etc/passwd"', "passwd"),
+        ('attachment; filename="..\\..\\windows\\win.ini"', "win.ini"),
+        ('attachment; filename="octox_devices:-os.type-linux_6.zip"', "octox_devices_-os.type-linux_6.zip"),
+        ('attachment; filename="what?*|<>.zip"', "what_____.zip"),
+        ('attachment; filename="report. "', "report"),
+        ('attachment; filename="con.zip"', "_con.zip"),
         ("attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.zip", "r%C3%A9sum%C3%A9.zip"),
         ("attachment; filename=..", "report-7.zip"),
         (None, "report-7.zip"),

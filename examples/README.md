@@ -1,0 +1,22 @@
+# Examples
+
+Each example is a script you can run as it is. They read the instance's address and the API token from the
+environment:
+
+```shell
+pip install octoxlabs
+export OCTOXLABS_URL=https://octox.example.com
+export OCTOXLABS_TOKEN=<your API token>
+python examples/inventory_summary.py
+```
+
+| Example | What it shows |
+|---------|---------------|
+| [`inventory_summary.py`](inventory_summary.py) | The most recent discovery, and how many records each inventory holds: `discoveries.last()`, `count()`. |
+| [`export_devices.py`](export_devices.py) | Every device matching a query as CSV, however many there are: `scroll()`. |
+| [`scroll_in_batches.py`](scroll_in_batches.py) | One batch per run, for playbooks and scheduled jobs that cannot keep an iterator: `scroll_page()`. |
+| [`dashboard_data.py`](dashboard_data.py) | The data behind a dashboard's charts and widgets, now or for a past discovery: `dashboards.data()`. |
+| [`make_report.py`](make_report.py) | A CSV report made on the server, waited for and downloaded: `reports.create()`, `wait()`, `download()`. |
+| [`file_token_cache.py`](file_token_cache.py) | Keeping the access token in a file between runs, so that frequent runs are not rate-limited: `TokenCache`. |
+
+All of them only read, except `make_report.py`, which leaves the report it makes on the server.
