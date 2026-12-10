@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Iterable, Iterator
-from typing import Any
+from pathlib import Path
+from typing import IO, Any, Final
 
+from octoxlabs import _files
 from octoxlabs._pagination import Page
 from octoxlabs._waiting import wait_until
 from octoxlabs.models import Discovery, DiscoveryStatus
@@ -14,8 +17,11 @@ from octoxlabs.resources._base import (
     compact,
     expect_object,
 )
+from octoxlabs.resources.activities import _log_filters
 
 __all__ = ["DiscoveriesResource"]
+
+LOGS_PATH: Final = "/discoveries/download"
 
 
 class DiscoveriesResource(ModelResource[Discovery]):
@@ -104,7 +110,58 @@ class DiscoveriesResource(ModelResource[Discovery]):
             what=f"Discovery {discovery_id}",
         )
 
+    def download_logs(
+        self,
+        discovery_id: int,
+        destination: str | os.PathLike[str] = ".",
+        *,
+        overwrite: bool = False,
+        level: str | None = None,
+        source: str | None = None,
+        module: str | None = None,
+        text: str | None = None,
+    ) -> Path:
+        """Save a discovery's logs as a text file, one log a line, and return its path.
+
+        Args:
+            destination: A directory to save the file in under the server's name for it, or a file path.
+            overwrite: Replace a file that is there already.
+            level, source, module, text: Only the logs these match, as in :meth:`ActivitiesResource.system_logs`.
+
+        Raises:
+            FileExistsError: The file is there and ``overwrite`` is false.
+        """
+        body = _log_body(discovery_id, level, source, module, text)
+        with self._http.stream("POST", LOGS_PATH, json=body) as response:
+            return _files.save(response, destination, fallback=f"discovery-{discovery_id}.log", overwrite=overwrite)
+
+    def download_logs_to(
+        self,
+        discovery_id: int,
+        file: IO[bytes],
+        *,
+        level: str | None = None,
+        source: str | None = None,
+        module: str | None = None,
+        text: str | None = None,
+    ) -> str:
+        """Write a discovery's logs to ``file``, such as standard output, and return the server's name for them."""
+        body = _log_body(discovery_id, level, source, module, text)
+        with self._http.stream("POST", LOGS_PATH, json=body) as response:
+            return _files.copy(response, file, fallback=f"discovery-{discovery_id}.log")
+
     @staticmethod
     def _filters(statuses: Iterable[DiscoveryStatus] | None, adapterized: bool | None) -> dict[str, Any]:
         status_in = ",".join(str(int(status)) for status in statuses) if statuses is not None else None
         return compact(status_in=status_in or None, is_adapterized=bool_param(adapterized))
+
+
+def _log_body(
+    discovery_id: int, level: str | None, source: str | None, module: str | None, text: str | None
+) -> dict[str, Any]:
+    filters = _log_filters(level, source, module, discovery_id, text)
+    return {
+        "discovery_id": discovery_id,
+        **{key: value for key, value in filters.items() if key not in ("discovery_id", "text")},
+        **({"query_text": filters["text"]} if "text" in filters else {}),
+    }

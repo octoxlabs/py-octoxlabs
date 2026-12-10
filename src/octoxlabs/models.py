@@ -16,6 +16,9 @@ from enum import IntEnum, StrEnum
 from typing import Any, Self
 
 __all__ = [
+    "Activity",
+    "ActivityLevel",
+    "ActivityVerb",
     "Adapter",
     "AdapterOption",
     "AdapterStatus",
@@ -61,6 +64,7 @@ __all__ = [
     "SmtpConfiguration",
     "SyslogConfiguration",
     "SystemInfo",
+    "SystemLog",
     "Tag",
     "Team",
     "User",
@@ -1660,5 +1664,88 @@ class ReportSchedule:
             sent_via_email=bool(data.get("sent_via_email")),
             created_by=(data.get("created_by_full_name") or "").strip() or None,
             updated_at=_datetime(data.get("updated_at")),
+            raw=data,
+        )
+
+
+# -- Activities ---------------------------------------------------------------------------------------------------
+
+
+class ActivityLevel(_OpenIntEnum):
+    SUCCESS = 1
+    INFO = 2
+    WARNING = 3
+    ERROR = 4
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Activity:
+    """Something a user did, or that happened to their account, such as signing in or changing a record."""
+
+    id: int
+    verb: int
+    """The kind of activity; :meth:`ActivitiesResource.verbs` names them."""
+    verb_name: str
+    level: ActivityLevel
+    text: str
+    """The sentence the web interface shows, such as ``admin removed dc01 connection``."""
+    ip_address: str | None
+    user_agent: str | None
+    request_path: str | None
+    timestamp: datetime | None
+    data: JSON | None
+    """The record the activity was about, as it was; only from :meth:`ActivitiesResource.get`."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            verb=_int(data.get("verb")) or 0,
+            verb_name=data.get("activity_verb") or "",
+            level=ActivityLevel(_int(data.get("level")) or ActivityLevel.INFO),
+            text=data.get("text") or "",
+            ip_address=data.get("ip_address") or None,
+            user_agent=data.get("user_agent") or None,
+            request_path=data.get("request_path") or None,
+            timestamp=_datetime(data.get("timestamp")),
+            data=data.get("data"),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ActivityVerb:
+    id: int
+    name: str
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(id=data["verb_id"], name=data.get("verb_name") or "")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SystemLog:
+    """A line the platform's services logged, such as a step of a discovery or of an adapter's fetch."""
+
+    date: datetime | None
+    level: str
+    """``DEBUG``, ``INFO``, ``WARNING`` or ``ERROR``."""
+    source: str | None
+    """What logged it: an adapter's slug, or a part of the platform such as ``discovery``."""
+    module: str | None
+    discovery_id: int | None
+    message: str
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            date=_datetime(data.get("log_date")),
+            level=str(data.get("log_level") or ""),
+            source=data.get("adapter_name") or None,
+            module=data.get("module") or None,
+            discovery_id=_int(data.get("discovery_id")),
+            message=str(data.get("message") or ""),
             raw=data,
         )

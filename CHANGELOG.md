@@ -20,6 +20,9 @@ All notable changes to this project are documented here. The format follows
   connections of an adapter or of the installation, and test many connections in the background.
 - `ConnectionsResource.list()` filters by `connector_id` and by `passing`, the result of the last test.
 - `octox.connectors`: list, read, add, change, delete and test connectors.
+- `octox.activities`: what users did, filtered by user, level, kind or words, with the kinds in `verbs()`; the
+  platform's system logs with `system_logs()` and `iter_system_logs()`, and `clear_system_logs()`.
+- `DiscoveriesResource.download_logs()` and `download_logs_to()`: a discovery's logs as a text file.
 - `OctoxLabs.request()` and `OctoxLabs.stream()`: call any endpoint, with the client's authentication and errors.
 - `api_prefix`: talk to a server that serves the API under another path, or at its root (`""`), such as the
   backend's development server.
@@ -37,6 +40,7 @@ All notable changes to this project are documented here. The format follows
   comma-separated text the server stores.
 - `reports.download()` saves under a name that is valid on every platform: the server names reports after their
   titles, and a title such as `Devices: Linux` held a character Windows refuses.
+- Downloaded files keep the server's whole name: a `/` in it becomes `_` instead of dropping what came before it.
 
 ## [1.0.0rc10] - 2026-12-09
 

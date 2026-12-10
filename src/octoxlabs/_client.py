@@ -12,6 +12,7 @@ from octoxlabs._http import API_PREFIX, DEFAULT_MAX_RETRIES, DEFAULT_TIMEOUT, HT
 from octoxlabs.exceptions import ConfigurationError
 from octoxlabs.models import CurrentUser
 from octoxlabs.resources import (
+    ActivitiesResource,
     AdaptersResource,
     AdvancedConfigurationResource,
     CaseLabelsResource,
@@ -157,6 +158,7 @@ class OctoxLabs:
         self.connections = ConnectionsResource(self._http)
         self.connectors = ConnectorsResource(self._http)
         self.discoveries = DiscoveriesResource(self._http)
+        self.activities = ActivitiesResource(self._http)
         self.queries = QueriesResource(self._http)
         self.tags = TagsResource(self._http)
         self.notes = NotesResource(self._http)

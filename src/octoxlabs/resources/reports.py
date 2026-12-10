@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import errno
 import os
-import re
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import IO, Any, Final, Literal
 
+from octoxlabs import _files
 from octoxlabs._pagination import Page
 from octoxlabs._waiting import wait_until
 from octoxlabs.models import Inventory, Report, ReportSchedule, ReportStatus
@@ -30,30 +29,6 @@ ReportTemplate = Literal[
 ]
 
 DOWNLOAD_PATH: Final = "/reports/download"
-CHUNK_SIZE: Final = 64 * 1024
-_FILE_NAME = re.compile(r"""filename\*?=(?:UTF-8'')?"?([^";]+)"?""", re.IGNORECASE)
-
-
-# Characters no file name may hold on Windows; the server takes report names from their titles.
-_UNSAFE_CHARACTERS = re.compile(r'[<>:"|?*\x00-\x1f]')
-_RESERVED_NAMES: Final = frozenset(
-    {"CON", "PRN", "AUX", "NUL", *(f"COM{n}" for n in range(1, 10)), *(f"LPT{n}" for n in range(1, 10))}
-)
-
-
-def _file_name(content_disposition: str | None, report_id: int) -> str:
-    """The name the server gives the file, made safe on every platform, or a name of the report's id.
-
-    Directories are dropped, characters Windows refuses become ``_``, and trailing dots and spaces go.
-    """
-    match = _FILE_NAME.search(content_disposition or "")
-    name = re.split(r"[/\\]", match[1].strip())[-1] if match else ""
-    name = _UNSAFE_CHARACTERS.sub("_", name).rstrip(" .")
-    if not name.strip("."):
-        return f"report-{report_id}.zip"
-    if name.split(".")[0].upper() in _RESERVED_NAMES:
-        name = f"_{name}"
-    return name
 
 
 class ReportsResource(ModelResource[Report]):
@@ -189,28 +164,13 @@ class ReportsResource(ModelResource[Report]):
             FileExistsError: The file is there and ``overwrite`` is false.
             NotFoundError: The report does not exist, or has no file yet.
         """
-        target = Path(destination)
         with self._http.stream("GET", f"{DOWNLOAD_PATH}/{report_id}") as response:
-            if target.is_dir():
-                target = target / _file_name(response.headers.get("Content-Disposition"), report_id)
-            if target.exists() and not overwrite:
-                raise FileExistsError(errno.EEXIST, "The file exists; pass overwrite=True to replace it", str(target))
-            partial = target.with_name(f".{target.name}.part")
-            try:
-                with partial.open("wb") as file:
-                    for chunk in response.iter_content(CHUNK_SIZE):
-                        file.write(chunk)
-                partial.replace(target)
-            finally:
-                partial.unlink(missing_ok=True)
-        return target
+            return _files.save(response, destination, fallback=f"report-{report_id}.zip", overwrite=overwrite)
 
     def download_to(self, report_id: int, file: IO[bytes]) -> str:
         """Write a finished report's file to ``file``, such as standard output, and return the server's name for it."""
         with self._http.stream("GET", f"{DOWNLOAD_PATH}/{report_id}") as response:
-            for chunk in response.iter_content(CHUNK_SIZE):
-                file.write(chunk)
-            return _file_name(response.headers.get("Content-Disposition"), report_id)
+            return _files.copy(response, file, fallback=f"report-{report_id}.zip")
 
     def delete(self, report_id: int) -> None:
         """Delete a report and its files. A schedule's initial report cannot be deleted: delete the schedule."""

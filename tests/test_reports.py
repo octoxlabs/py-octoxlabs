@@ -235,8 +235,9 @@ def test_download_into_a_directory(api: responses.RequestsMock, client: OctoxLab
 @pytest.mark.parametrize(
     ("disposition", "name"),
     [
-        ('attachment; filename="../../etc/passwd"', "passwd"),
-        ('attachment; filename="..\\..\\windows\\win.ini"', "win.ini"),
+        ('attachment; filename="../../etc/passwd"', "_.._etc_passwd"),
+        ('attachment; filename="..\\..\\windows\\win.ini"', "_.._windows_win.ini"),
+        ('attachment; filename=discovery-162-valpha/6108-2026.log', "discovery-162-valpha_6108-2026.log"),
         ('attachment; filename="octox_devices:-os.type-linux_6.zip"', "octox_devices_-os.type-linux_6.zip"),
         ('attachment; filename="what?*|<>.zip"', "what_____.zip"),
         ('attachment; filename="report. "', "report"),
