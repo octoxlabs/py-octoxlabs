@@ -412,3 +412,61 @@ def test_syslog_configuration(api: responses.RequestsMock, client: OctoxLabs) ->
     assert client.syslog.test() == ""
     with pytest.raises(ValueError, match="at least one setting"):
         client.syslog.update()
+
+
+# -- AVM ----------------------------------------------------------------------------------------------------------
+
+
+AVM = {
+    "http_proxy": "",
+    "https_proxy": "http://proxy:3128",
+    "proxy_username": "octox",
+    "proxy_password": "**********",
+    "last_check": True,
+    "avm_token": "0123456789abcdef0123456789abcdef01234567",
+    "enabled": True,
+    "enrichment_filter": "5f0c-vulns",
+}
+
+
+def test_avm_configuration_keeps_the_token_out(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(f"{CONFIGURATIONS_URL}/avm", json=AVM)
+    api.get(
+        f"{CONFIGURATIONS_URL}/avm", json=AVM | {"avm_token": None, "enrichment_filter": None, "https_proxy": None}
+    )
+
+    avm = client.avm.get()
+    empty = client.avm.get()
+
+    assert (avm.enabled, avm.has_token, avm.https_proxy, avm.proxy_username, avm.has_proxy_password) == (
+        True, True, "http://proxy:3128", "octox", True,
+    )  # fmt: skip
+    assert (avm.enrichment_query_id, avm.last_check_ok) == ("5f0c-vulns", True)
+    assert avm.raw["avm_token"] == "**********"
+    assert "0123456789abcdef" not in repr(avm)
+    assert (empty.has_token, empty.enrichment_query_id, empty.https_proxy) == (False, None, "")
+
+
+def test_update_avm_sends_only_what_is_given(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    url = f"{CONFIGURATIONS_URL}/avm"
+    api.patch(url, json=AVM, match=json_body({"enabled": False, "avm_token": "t", "https_proxy": ""}))
+    api.patch(url, json=AVM, match=json_body({"enrichment_filter": None}))
+    api.patch(url, json=AVM, match=json_body({"enrichment_filter": "q-1", "proxy_password": "p"}))
+
+    client.avm.update(enabled=False, token="t", https_proxy="")
+    client.avm.update(enrichment_query_id=None)
+    client.avm.update(enrichment_query_id="q-1", proxy_password="p")
+    with pytest.raises(ValueError, match="at least one setting"):
+        client.avm.update()
+
+
+def test_avm_test(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    url = f"{CONFIGURATIONS_URL}/avm"
+    api.post(url, json={"detail": "Successfully connect to AVM Server"}, match=json_body({}))
+    api.post(url, json=[])
+    api.post(url, status=400, json={"detail": "Failed to connect AVM Server"})
+
+    assert client.avm.test() == "Successfully connect to AVM Server"
+    assert client.avm.test() == ""
+    with pytest.raises(BadRequestError, match="Failed to connect AVM Server"):
+        client.avm.test()

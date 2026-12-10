@@ -17,6 +17,7 @@ from octoxlabs.models import (
     EVERY_DAY,
     JSON,
     MASKED_PASSWORD,
+    AvmConfiguration,
     DiscoverySchedule,
     LdapConfiguration,
     License,
@@ -24,7 +25,17 @@ from octoxlabs.models import (
     SyslogConfiguration,
     SystemInfo,
 )
-from octoxlabs.resources._base import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, ModelResource, Resource, compact, expect_object
+from octoxlabs.resources._base import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    UNSET,
+    ModelResource,
+    Resource,
+    Unset,
+    changes,
+    compact,
+    expect_object,
+)
 
 __all__ = [
     "AdvancedConfigurationResource",
@@ -237,6 +248,59 @@ class SmtpResource(Resource):
         payload["smtp_password"] = MASKED_PASSWORD if current.get("smtp_password") else ""
         payload["mail_recipient"] = ";".join(recipients)
         self._http.post(self.path, json=payload)
+
+
+class AvmResource(Resource):
+    """Octox Labs' vulnerability management service, which enriches the vulnerability inventory."""
+
+    path = "/configurations/avm"
+
+    def get(self) -> AvmConfiguration:
+        return AvmConfiguration.from_api(expect_object(self._http.get(self.path), "the AVM configuration"))
+
+    def update(
+        self,
+        *,
+        enabled: bool | None = None,
+        token: str | None = None,
+        http_proxy: str | None = None,
+        https_proxy: str | None = None,
+        proxy_username: str | None = None,
+        proxy_password: str | None = None,
+        enrichment_query_id: str | Unset | None = UNSET,
+    ) -> AvmConfiguration:
+        """Change the AVM configuration. Only the arguments given change; an empty string clears a proxy setting.
+
+        Args:
+            enrichment_query_id: A saved vulnerability query: only its records are enriched. ``None`` enriches
+                every record.
+
+        The stored proxy password is kept unless ``proxy_password`` is given, even when a proxy changes: give it
+        again when pointing the platform at another proxy, or the platform would sign in there with the old one.
+        """
+        payload = compact(
+            enabled=enabled,
+            avm_token=token,
+            http_proxy=http_proxy,
+            https_proxy=https_proxy,
+            proxy_username=proxy_username,
+            proxy_password=proxy_password,
+        )
+        payload |= changes(enrichment_filter=enrichment_query_id)
+        if not payload:
+            raise ValueError("give at least one setting to change")
+        return AvmConfiguration.from_api(
+            expect_object(self._http.patch(self.path, json=payload), "the AVM configuration")
+        )
+
+    def test(self) -> str:
+        """Reach the service with the stored configuration, and return the server's message.
+
+        Raises ``BadRequestError`` with the reason when it cannot be reached.
+        """
+        # The test endpoint saves what it is sent first; an empty body changes nothing.
+        answer = self._http.post(self.path, json={})
+        return str(answer.get("detail") or "") if isinstance(answer, dict) else ""
 
 
 class SyslogResource(Resource):

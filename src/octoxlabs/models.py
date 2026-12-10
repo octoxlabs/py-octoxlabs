@@ -22,6 +22,8 @@ __all__ = [
     "Adapter",
     "AdapterOption",
     "AdapterStatus",
+    "AssetOwner",
+    "AvmConfiguration",
     "Case",
     "CaseComment",
     "CaseCreation",
@@ -55,6 +57,9 @@ __all__ = [
     "MergeRecommendation",
     "NamedRef",
     "Note",
+    "OwnerAssignment",
+    "OwnerRule",
+    "OwnerSource",
     "Permission",
     "Query",
     "Report",
@@ -850,6 +855,103 @@ class Note:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AssetOwner:
+    """A user or a team that owns records; records show its email in ``Owner`` or ``OwnerGroup``."""
+
+    id: int
+    name: str
+    """The username of a user, the name of a team."""
+    email: str
+
+    @classmethod
+    def from_api(cls, data: Any) -> Self | None:
+        if not isinstance(data, dict):
+            return None
+        return cls(
+            id=data["id"], name=str(data.get("username") or data.get("name") or ""), email=data.get("email") or ""
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OwnerSource:
+    """The fields of an inventory's records the ``Owner`` and ``OwnerGroup`` fields are copied from on every
+    discovery, such as an adapter's ``ManagedBy``."""
+
+    id: int
+    inventory: Inventory | None
+    owner_field: str
+    team_field: str
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            inventory=_inventory(data.get("inventory")),
+            owner_field=data.get("owner_field") or "",
+            team_field=data.get("owner_group_field") or "",
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OwnerRule:
+    """The records a saved query matches get this owner and team. A query has one rule at most.
+
+    Rules beat the source fields and lose to assignments by hand; when rules overlap, the one higher in the list
+    wins.
+    """
+
+    id: int
+    query_id: str
+    query_name: str
+    inventory: Inventory | None
+    owner: AssetOwner | None
+    team: AssetOwner | None
+    created_at: datetime | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        query = data.get("query")
+        query = query if isinstance(query, dict) else {"id": query}
+        return cls(
+            id=data["id"],
+            query_id=str(query.get("id") or ""),
+            query_name=query.get("name") or "",
+            inventory=_inventory(query.get("type")),
+            owner=AssetOwner.from_api(data.get("owner")),
+            team=AssetOwner.from_api(data.get("owner_group")),
+            created_at=_datetime(data.get("created_at")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OwnerAssignment:
+    """The owner and team of one record, picked by hand. It beats the source fields and the rules."""
+
+    id: int
+    inventory: Inventory | None
+    asset_id: str
+    """The id of the record, such as a hostname for devices."""
+    owner: AssetOwner | None
+    team: AssetOwner | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            inventory=_inventory(data.get("inventory")),
+            asset_id=str(data.get("primary_key") or ""),
+            owner=AssetOwner.from_api(data.get("owner")),
+            team=AssetOwner.from_api(data.get("owner_group")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DeviceRelation:
     """Devices to merge into one: the next discovery shows them as the ``primary`` device.
 
@@ -1098,6 +1200,41 @@ class SmtpConfiguration:
             use_tls=bool(data.get("smtp_use_tls")),
             last_check_ok=bool(data.get("last_check")),
             raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AvmConfiguration:
+    """Octox Labs' vulnerability management service, which enriches the vulnerability inventory."""
+
+    enabled: bool
+    has_token: bool
+    """Whether the token the service is reached with is set; the token itself is never kept here."""
+    http_proxy: str
+    https_proxy: str
+    proxy_username: str
+    has_proxy_password: bool
+    enrichment_query_id: str | None
+    """The saved vulnerability query that picks the records to enrich; every record when it is ``None``."""
+    last_check_ok: bool
+    """Whether the last test reached the service."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+    """The server's answer, with the token masked."""
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        token = data.get("avm_token")
+        query = data.get("enrichment_filter")
+        return cls(
+            enabled=bool(data.get("enabled")),
+            has_token=bool(token),
+            http_proxy=str(data.get("http_proxy") or ""),
+            https_proxy=str(data.get("https_proxy") or ""),
+            proxy_username=str(data.get("proxy_username") or ""),
+            has_proxy_password=bool(data.get("proxy_password")),
+            enrichment_query_id=str(query) if query else None,
+            last_check_ok=bool(data.get("last_check")),
+            raw={**data, "avm_token": MASKED_PASSWORD} if token else data,
         )
 
 

@@ -6,6 +6,7 @@ from octoxlabs.resources.cases import CaseLabelsResource, CaseRulesResource, Cas
 from octoxlabs.resources.companies import CompaniesResource, DomainsResource
 from octoxlabs.resources.configurations import (
     AdvancedConfigurationResource,
+    AvmResource,
     DiscoverySchedulesResource,
     LdapConfigurationResource,
     LicenseResource,
@@ -13,7 +14,13 @@ from octoxlabs.resources.configurations import (
     SyslogResource,
     SystemResource,
 )
-from octoxlabs.resources.contexts import NotesResource, TagsResource
+from octoxlabs.resources.contexts import (
+    NotesResource,
+    OwnerAssignmentsResource,
+    OwnerRulesResource,
+    OwnerSourcesResource,
+    TagsResource,
+)
 from octoxlabs.resources.dashboards import DashboardsResource
 from octoxlabs.resources.devices import DeviceRelationsResource, MergeRecommendationsResource
 from octoxlabs.resources.discoveries import DiscoveriesResource
@@ -28,6 +35,7 @@ __all__ = [
     "ActivitiesResource",
     "AdaptersResource",
     "AdvancedConfigurationResource",
+    "AvmResource",
     "CaseLabelsResource",
     "CaseRulesResource",
     "CasesResource",
@@ -46,6 +54,9 @@ __all__ = [
     "LicenseResource",
     "MergeRecommendationsResource",
     "NotesResource",
+    "OwnerAssignmentsResource",
+    "OwnerRulesResource",
+    "OwnerSourcesResource",
     "PermissionsResource",
     "QueriesResource",
     "ReportSchedulesResource",

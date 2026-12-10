@@ -238,6 +238,10 @@ octox.device_relations.delete(relation.id)
 | `octox.ldap_configuration` | `get`                                                       |
 | `octox.smtp`        | `get`, `update`, `test`                                            |
 | `octox.syslog`      | `get`, `update`, `test`                                            |
+| `octox.avm`         | `get`, `update`, `test`                                            |
+| `octox.owner_sources` | `list`, `get`, `of(inventory)`, `set`, `delete`                  |
+| `octox.owner_rules` | `list`, `iter`, `get`, `of(query_id)`, `create`, `update`, `set`, `move`, `delete`, `apply` |
+| `octox.owner_assignments` | `list`, `iter`, `get`, `of(asset_id)`, `assign`, `delete`  |
 | `octox.cases`       | `list`, `iter`, `counts`, `get`, `preview`, `create`, `job`, `wait_for_job`, `update`, `delete`, `split`, `items`, `add_items`, `resolve_items`, `remove_items`, `comments`, `add_comment`, `history`, … |
 | `octox.case_labels` | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.case_rules`  | `list`, `iter`, `get`, `create`, `update`, `delete`, `run`         |

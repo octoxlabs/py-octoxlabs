@@ -15,6 +15,7 @@ from octoxlabs.resources import (
     ActivitiesResource,
     AdaptersResource,
     AdvancedConfigurationResource,
+    AvmResource,
     CaseLabelsResource,
     CaseRulesResource,
     CasesResource,
@@ -32,6 +33,9 @@ from octoxlabs.resources import (
     LicenseResource,
     MergeRecommendationsResource,
     NotesResource,
+    OwnerAssignmentsResource,
+    OwnerRulesResource,
+    OwnerSourcesResource,
     PermissionsResource,
     QueriesResource,
     ReportSchedulesResource,
@@ -121,6 +125,10 @@ class OctoxLabs:
         ldap_configuration: Sign-in with directory passwords; read-only.
         smtp: The mail server the platform sends through.
         syslog: The syslog server the platform sends its activity to.
+        avm: Octox Labs' vulnerability management service, which enriches the vulnerability inventory.
+        owner_sources: The fields of each inventory that records' owners are copied from.
+        owner_rules: Owners given to the records saved queries match.
+        owner_assignments: Owners picked by hand for single records.
         cases: Cases: work on device and vulnerability records, with their items, comments and history.
         case_labels: Labels put on cases.
         case_rules: Rules that open cases for a saved query after every discovery.
@@ -177,6 +185,10 @@ class OctoxLabs:
         self.ldap_configuration = LdapConfigurationResource(self._http)
         self.smtp = SmtpResource(self._http)
         self.syslog = SyslogResource(self._http)
+        self.avm = AvmResource(self._http)
+        self.owner_sources = OwnerSourcesResource(self._http)
+        self.owner_rules = OwnerRulesResource(self._http)
+        self.owner_assignments = OwnerAssignmentsResource(self._http)
         self.cases = CasesResource(self._http)
         self.case_labels = CaseLabelsResource(self._http)
         self.case_rules = CaseRulesResource(self._http)
