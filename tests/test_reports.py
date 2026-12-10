@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 from datetime import time
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ import pytest
 import responses
 from responses import matchers
 
-from octoxlabs import NotFoundError, OctoxLabs, WaitTimeoutError
+from octoxlabs import InvalidResponseError, NotFoundError, OctoxLabs, WaitTimeoutError
 from octoxlabs.models import Inventory, Report, ReportStatus
 from tests.conftest import BASE_URL
 
@@ -237,7 +238,7 @@ def test_download_into_a_directory(api: responses.RequestsMock, client: OctoxLab
     [
         ('attachment; filename="../../etc/passwd"', "_.._etc_passwd"),
         ('attachment; filename="..\\..\\windows\\win.ini"', "_.._windows_win.ini"),
-        ('attachment; filename=discovery-162-valpha/6108-2026.log', "discovery-162-valpha_6108-2026.log"),
+        ("attachment; filename=discovery-162-valpha/6108-2026.log", "discovery-162-valpha_6108-2026.log"),
         ('attachment; filename="octox_devices:-os.type-linux_6.zip"', "octox_devices_-os.type-linux_6.zip"),
         ('attachment; filename="what?*|<>.zip"', "what_____.zip"),
         ('attachment; filename="report. "', "report"),
@@ -352,3 +353,189 @@ def test_schedules(api: responses.RequestsMock, client: OctoxLabs) -> None:
     assert (listed.days, listed.at, listed.initial_report_id, listed.sent_via_email) == ([1, 3], time(9, 30), 7, True)
     assert [item.id for item in client.report_schedules.iter()] == [3]
     assert (got.days, got.at, got.schedule_type) == ([0, 1, 2, 3, 4, 5, 6], None, "weekly")
+
+
+def test_create_mails_the_report(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(REPORTS_URL, status=201, json=report())
+
+    client.reports.create(
+        "Linux", report_format="csv", query="OS.Type = Linux", mail_to=["a@x.io", "a@x.io"], mail_cc=["b@x.io"],
+        mail_subject="Linux", mail_body="Attached.",
+    )  # fmt: skip
+
+    body = json.loads(api.calls[-1].request.body or "{}")
+    assert (body["mail_recipient"], body["mail_cc_recipient"], body["mail_subject"], body["mail_body"]) == (
+        ["a@x.io"], ["b@x.io"], "Linux", "Attached.",
+    )  # fmt: skip
+
+
+def test_a_copy_needs_a_recipient(client: OctoxLabs) -> None:
+    with pytest.raises(ValueError, match="mail_cc needs mail_to"):
+        client.reports.create("Linux", report_format="csv", query="x", mail_cc=["b@x.io"])
+
+
+def test_a_schedules_reports(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(REPORTS_URL, json=page(report()), match=[matchers.query_param_matcher(
+        {"schedule": "3", "page": "1", "size": "100"})])  # fmt: skip
+
+    assert [item.id for item in client.reports.list(schedule_id=3)] == [7]
+
+
+def test_create_a_weekly_schedule(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(REPORTS_URL, status=201, json=report(schedule=3, is_initial=True))
+    api.get(f"{SCHEDULES_URL}/3", json=SCHEDULE)
+
+    schedule = client.report_schedules.create(
+        "Linux", at=time(9, 30), days=[3, 1, 1], report_format="csv", query_ids=["q1"], mail_to=["a@x.io"]
+    )
+
+    body = json.loads(api.calls[-2].request.body or "{}")
+    assert body["new_schedule"] == {
+        "name": "Linux",
+        "schedule_type": "weekly",
+        "days": "1,3",
+        "start_time": "09:30:00",
+        "interval_weeks": None,
+    }
+    assert "discovery" not in body["items"][0]
+    assert body["mail_recipient"] == ["a@x.io"]
+    assert schedule.id == 3
+
+
+@pytest.mark.parametrize(
+    ("timing", "expected"),
+    [
+        ({"every_weeks": 2}, {"schedule_type": "interval_weeks", "interval_weeks": 2}),
+        ({"monthly": True}, {"schedule_type": "monthly", "interval_weeks": None}),
+    ],
+)
+def test_create_other_kinds_of_schedule(
+    api: responses.RequestsMock, client: OctoxLabs, timing: dict[str, Any], expected: dict[str, Any]
+) -> None:
+    api.post(REPORTS_URL, status=201, json=report(schedule=3))
+    api.get(f"{SCHEDULES_URL}/3", json=SCHEDULE)
+
+    client.report_schedules.create("L", name="Mine", at=time(8), days=[1], report_format="pdf", **timing)
+
+    new_schedule = json.loads(api.calls[-2].request.body or "{}")["new_schedule"]
+    assert new_schedule | expected == new_schedule
+    assert (new_schedule["name"], new_schedule["days"]) == ("Mine", "1")
+
+
+def test_create_without_a_schedule_in_the_answer(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(REPORTS_URL, status=201, json=report())
+
+    with pytest.raises(InvalidResponseError, match="without its schedule"):
+        client.report_schedules.create("L", at=time(8), days=[1], report_format="pdf")
+
+
+@pytest.mark.parametrize(
+    ("timing", "message"),
+    [
+        ({"days": []}, "days must be one or more"),
+        ({"days": [7]}, "days must be one or more"),
+        ({"days": [1], "every_weeks": 2, "monthly": True}, "not both"),
+        ({"days": [1], "every_weeks": 0}, "every_weeks must be 1 or more"),
+        ({"days": [1, 2], "monthly": True}, "runs monthly takes one day"),
+        ({"days": [1, 2], "every_weeks": 2}, "runs every few weeks takes one day"),
+    ],
+)
+def test_wrong_timings(client: OctoxLabs, timing: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        client.report_schedules.create("L", at=time(8), report_format="pdf", **timing)
+
+
+def test_update_keeps_what_is_not_given(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    every_two = SCHEDULE | {"schedule_type": "interval_weeks", "interval_weeks": 2, "days": "1"}
+    api.get(f"{SCHEDULES_URL}/3", json=every_two)
+    api.put(
+        f"{SCHEDULES_URL}/3",
+        json=every_two | {"enabled": False},
+        match=[
+            matchers.json_params_matcher(
+                {
+                    "name": "Weekly Linux",
+                    "schedule_type": "interval_weeks",
+                    "days": "1",
+                    "start_time": "07:00:00",
+                    "interval_weeks": 2,
+                    "enabled": False,
+                }
+            )
+        ],
+    )
+
+    assert client.report_schedules.update(3, at=time(7), enabled=False).enabled is False
+
+
+def test_update_a_monthly_schedule_keeps_it_monthly(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    monthly = SCHEDULE | {"schedule_type": "monthly", "days": "1", "start_time": None}
+    api.get(f"{SCHEDULES_URL}/3", json=monthly)
+    api.put(
+        f"{SCHEDULES_URL}/3",
+        json=monthly,
+        match=[
+            matchers.json_params_matcher(
+                {
+                    "name": "New",
+                    "schedule_type": "monthly",
+                    "days": "1",
+                    "start_time": "00:00:00",
+                    "interval_weeks": None,
+                    "enabled": True,
+                }
+            )
+        ],
+    )
+
+    client.report_schedules.update(3, name="New")
+
+
+def test_update_sets_how_often_again(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(f"{SCHEDULES_URL}/3", json=SCHEDULE | {"schedule_type": "monthly", "days": "1"})
+    api.put(
+        f"{SCHEDULES_URL}/3",
+        json=SCHEDULE,
+        match=[
+            matchers.json_params_matcher(
+                {
+                    "name": "Weekly Linux",
+                    "schedule_type": "weekly",
+                    "days": "2,4",
+                    "start_time": "09:30:00",
+                    "interval_weeks": None,
+                    "enabled": True,
+                }
+            )
+        ],
+    )
+
+    client.report_schedules.update(3, days=[2, 4])
+
+
+def test_delete_a_schedule(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.delete(f"{SCHEDULES_URL}/3", status=204)
+
+    client.report_schedules.delete(3)
+
+
+def test_download_many(api: responses.RequestsMock, client: OctoxLabs, tmp_path: Path) -> None:
+    api.post(
+        f"{DOWNLOAD_URL}/bulk",
+        body=ZIP,
+        headers={"Content-Disposition": "attachment; filename=octoxlabs-reports-1a2b.zip"},
+        match=[matchers.json_params_matcher({"report_ids": [7, 8]})],
+    )
+    api.post(f"{DOWNLOAD_URL}/bulk", body=ZIP)
+    out = io.BytesIO()
+
+    path = client.reports.download_many([7, 8, 7], tmp_path)
+    name = client.reports.download_many_to([9], out)
+
+    assert (path, path.read_bytes()) == (tmp_path / "octoxlabs-reports-1a2b.zip", ZIP)
+    assert (name, out.getvalue()) == ("octoxlabs-reports.zip", ZIP)
+
+
+def test_download_many_needs_a_report(client: OctoxLabs) -> None:
+    with pytest.raises(ValueError, match="at least one report id"):
+        client.reports.download_many([])

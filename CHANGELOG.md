@@ -23,6 +23,11 @@ All notable changes to this project are documented here. The format follows
 - `octox.activities`: what users did, filtered by user, level, kind or words, with the kinds in `verbs()`; the
   platform's system logs with `system_logs()` and `iter_system_logs()`, and `clear_system_logs()`.
 - `DiscoveriesResource.download_logs()` and `download_logs_to()`: a discovery's logs as a text file.
+- `octox.report_schedules.create()`, `update()` and `delete()`: schedule a report weekly, every few weeks or
+  monthly, change its name, timing or whether it runs, and delete it. `reports.list(schedule_id=...)` lists what
+  a schedule made.
+- `reports.create()` mails the report with `mail_to`, `mail_cc`, `mail_subject` and `mail_body`.
+- `reports.download_many()` and `download_many_to()`: several reports' files as one zip.
 - `OctoxLabs.request()` and `OctoxLabs.stream()`: call any endpoint, with the client's authentication and errors.
 - `api_prefix`: talk to a server that serves the API under another path, or at its root (`""`), such as the
   backend's development server.
