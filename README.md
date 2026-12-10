@@ -215,9 +215,11 @@ octox.device_relations.delete(relation.id)
 
 | Resource            | Operations                                                         |
 |---------------------|--------------------------------------------------------------------|
-| `octox.adapters`    | `list`, `iter`, `get`, `find(slug)`                                |
-| `octox.connections` | `list`, `iter`, `get`, `create`, `delete`, `test`                  |
-| `octox.discoveries` | `list`, `iter`, `get`, `last`, `start`, `wait`                     |
+| `octox.adapters`    | `list`, `iter`, `get`, `find(slug)`, `options`                     |
+| `octox.connections` | `list`, `iter`, `get`, `create`, `update`, `replace`, `set_enabled`, `delete`, `test`, `test_many`, `test_job`, `wait_test_job` |
+| `octox.connectors`  | `list`, `iter`, `get`, `create`, `update`, `delete`, `test`        |
+| `octox.discoveries` | `list`, `iter`, `get`, `last`, `start`, `wait`, `download_logs`, `download_logs_to` |
+| `octox.activities`  | `list`, `iter`, `get`, `verbs`, `system_logs`, `iter_system_logs`, `clear_system_logs` |
 | `octox.queries`     | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.tags`        | `list`, `iter`, `get`, `find(name)`, `attach`, `detach`, `update`, `delete` |
 | `octox.device_relations` | `list`, `iter`, `get`, `find(hostname)`, `create`, `update`, `delete`, `delete_many` |
@@ -240,8 +242,20 @@ octox.device_relations.delete(relation.id)
 | `octox.case_labels` | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.case_rules`  | `list`, `iter`, `get`, `create`, `update`, `delete`, `run`         |
 | `octox.teams`       | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
-| `octox.reports`     | `list`, `iter`, `get`, `create`, `wait`, `download`, `download_to`, `delete` |
-| `octox.report_schedules` | `list`, `iter`, `get`                                         |
+| `octox.reports`     | `list`, `iter`, `get`, `create`, `wait`, `download`, `download_to`, `download_many`, `download_many_to`, `delete` |
+| `octox.report_schedules` | `list`, `iter`, `get`, `create`, `update`, `delete`           |
+
+Connection settings are checked against `adapters.options()` before they are sent. `connections.update()` changes
+only what it is given; changing a setting that names a host, such as `host` or `url`, needs the connection's secrets
+again, so that they are not sent to a new host unasked:
+
+```python
+octox.connections.update(13, options={"page_size": 500, "proxy": None})
+octox.connections.update(13, options={"host": "dc02.example.com", "password": secret})
+job = octox.connections.test_many(adapter_slugs=["active-directory"], enabled_only=True)
+for result in octox.connections.wait_test_job(job.id).results:
+    print(result.connection_name, result.ok, result.message)
+```
 
 `users`, `groups` and `permissions` manage the platform's user accounts, not the user inventory. `companies` and
 `domains` list tenants and are available only on the root company's address.
