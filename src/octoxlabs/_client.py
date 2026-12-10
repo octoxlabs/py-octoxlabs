@@ -27,6 +27,7 @@ from octoxlabs.resources import (
     DiscoveriesResource,
     DiscoverySchedulesResource,
     DomainsResource,
+    ExportImportResource,
     GroupsResource,
     InventoryNamespace,
     LdapConfigurationResource,
@@ -129,6 +130,7 @@ class OctoxLabs:
         owner_sources: The fields of each inventory that records' owners are copied from.
         owner_rules: Owners given to the records saved queries match.
         owner_assignments: Owners picked by hand for single records.
+        export_import: Export records of a kind as a JSON file, and import such a file.
         cases: Cases: work on device and vulnerability records, with their items, comments and history.
         case_labels: Labels put on cases.
         case_rules: Rules that open cases for a saved query after every discovery.
@@ -189,6 +191,7 @@ class OctoxLabs:
         self.owner_sources = OwnerSourcesResource(self._http)
         self.owner_rules = OwnerRulesResource(self._http)
         self.owner_assignments = OwnerAssignmentsResource(self._http)
+        self.export_import = ExportImportResource(self._http)
         self.cases = CasesResource(self._http)
         self.case_labels = CaseLabelsResource(self._http)
         self.case_rules = CaseRulesResource(self._http)

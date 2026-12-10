@@ -32,6 +32,9 @@ All notable changes to this project are documented here. The format follows
   its `raw`.
 - `octox.owner_sources`, `owner_rules` and `owner_assignments`: the fields owners are copied from, the owners saved
   queries give their records, in order, and owners picked by hand for single records of any inventory.
+- `octox.export_import`: export records of a kind (dashboards, queries, workflows, profiles, policies, report
+  schedules, tags, notes, groups or users) as a JSON file, and import such a file. Files over 4 MB go up in chunks;
+  `wait_import()` follows the import, and shows it as `queued` until a worker picks it up.
 - `OctoxLabs.request()` and `OctoxLabs.stream()`: call any endpoint, with the client's authentication and errors.
 - `api_prefix`: talk to a server that serves the API under another path, or at its root (`""`), such as the
   backend's development server.

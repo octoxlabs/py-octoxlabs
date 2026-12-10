@@ -13,6 +13,7 @@ import time
 import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlsplit, urlunsplit
 
@@ -211,6 +212,20 @@ def redact(value: Any) -> Any:
     return value
 
 
+@dataclass(frozen=True, slots=True)
+class Form:
+    """A multipart form body: text fields, and files as ``(name, content, content type)``. The content is bytes, so
+    the form can be sent again after the access token is renewed."""
+
+    fields: dict[str, str] = field(default_factory=dict)
+    files: dict[str, tuple[str, bytes, str]] = field(default_factory=dict)
+
+    def describe(self) -> str:
+        """The form for debug logs: its fields, and its files' names and sizes rather than their content."""
+        files = {key: f"<{name}, {len(content)} bytes>" for key, (name, content, _) in self.files.items()}
+        return str({**self.fields, **files})
+
+
 def _debug_body(body: Any) -> str:
     text = json.dumps(redact(body), ensure_ascii=False, default=str)
     return text if len(text) <= DEBUG_BODY_LIMIT else f"{text[:DEBUG_BODY_LIMIT]}… ({len(text)} characters)"
@@ -308,6 +323,7 @@ class HTTPClient:
         *,
         params: dict[str, Any] | None = None,
         json: Any = None,
+        form: Form | None = None,
         authenticated: bool = True,
     ) -> Any:
         """Send a request and return its decoded JSON body, or ``None`` when the body is empty.
@@ -317,14 +333,15 @@ class HTTPClient:
             path: The endpoint path below the API base URL, starting with ``/``.
             params: Query parameters; parameters whose value is ``None`` are left out.
             json: The JSON request body.
+            form: A multipart form body, with files; not with ``json``.
             authenticated: Whether to send the access token.
         """
         url = f"{self.base_url}{path}"
-        response = self._send(method, url, params=params, json=json, authenticated=authenticated)
+        response = self._send(method, url, params=params, json=json, form=form, authenticated=authenticated)
         if response.status_code == 401 and authenticated:
             logger.debug("Access token refused; exchanging the API token again")
             self._invalidate_access_token()
-            response = self._send(method, url, params=params, json=json, authenticated=True)
+            response = self._send(method, url, params=params, json=json, form=form, authenticated=True)
         return self._handle(response, method, url)
 
     @contextmanager
@@ -355,15 +372,26 @@ class HTTPClient:
         params: dict[str, Any] | None,
         json: Any,
         authenticated: bool,
+        form: Form | None = None,
         stream: bool = False,
     ) -> requests.Response:
         headers = {"Authorization": f"Bearer {self._get_access_token()}"} if authenticated else None
         if json is not None and logger.isEnabledFor(logging.DEBUG):
             logger.debug("%s %s request body: %s", method, url, _debug_body(json))
+        if form is not None and logger.isEnabledFor(logging.DEBUG):
+            logger.debug("%s %s form: %s", method, url, form.describe())
         started = time.monotonic()
         try:
             response = self._session.request(
-                method, url, params=params, json=json, headers=headers, timeout=self.timeout, stream=stream
+                method,
+                url,
+                params=params,
+                json=json,
+                data=form.fields if form is not None else None,
+                files=form.files if form is not None else None,
+                headers=headers,
+                timeout=self.timeout,
+                stream=stream,
             )
         except requests.Timeout as exc:
             raise APITimeoutError(f"{method} {url} timed out after {self.timeout} seconds") from exc

@@ -27,9 +27,11 @@ from octoxlabs.resources.discoveries import DiscoveriesResource
 from octoxlabs.resources.inventory import InventoryNamespace, InventoryResource
 from octoxlabs.resources.queries import QueriesResource
 from octoxlabs.resources.reports import ReportSchedulesResource, ReportsResource
+from octoxlabs.resources.transfers import EXPORT_TYPES, ExportImportResource
 from octoxlabs.resources.users import GroupsResource, PermissionsResource, Role, UsersResource
 
 __all__ = [
+    "EXPORT_TYPES",
     "LOG_LEVELS",
     "MASK",
     "ActivitiesResource",
@@ -47,6 +49,7 @@ __all__ = [
     "DiscoveriesResource",
     "DiscoverySchedulesResource",
     "DomainsResource",
+    "ExportImportResource",
     "GroupsResource",
     "InventoryNamespace",
     "InventoryResource",

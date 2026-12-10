@@ -51,6 +51,7 @@ __all__ = [
     "Domain",
     "FieldInfo",
     "Group",
+    "ImportJob",
     "Inventory",
     "LdapConfiguration",
     "License",
@@ -947,6 +948,50 @@ class OwnerAssignment:
             asset_id=str(data.get("primary_key") or ""),
             owner=AssetOwner.from_api(data.get("owner")),
             team=AssetOwner.from_api(data.get("owner_group")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ImportJob:
+    """An import running in the background, as its status endpoint tells it. The server keeps it for a while only."""
+
+    id: str
+    status: str
+    """``queued`` until a worker picks it up, then ``processing``, and ``completed`` or ``failed``."""
+    phase: str
+    """``parsing`` while the file is read, then ``creating``."""
+    total: int
+    """The records in the file."""
+    processed: int
+    successful: int
+    failed: int
+    errors: list[str]
+    """Why records, or the whole file, failed; the first 50."""
+    progress: float
+    """From 0 to 100."""
+    started_at: datetime | None
+    completed_at: datetime | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def is_finished(self) -> bool:
+        return self.status in ("completed", "failed")
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=str(data.get("job_id") or ""),
+            status=str(data.get("status") or "processing"),
+            phase=str(data.get("phase") or ""),
+            total=_int(data.get("total_rows")) or 0,
+            processed=_int(data.get("processed_rows")) or 0,
+            successful=_int(data.get("successful")) or 0,
+            failed=_int(data.get("failed")) or 0,
+            errors=[str(error) for error in data.get("errors") or []],
+            progress=float(data.get("progress") or 0),
+            started_at=_datetime(data.get("started_at")),
+            completed_at=_datetime(data.get("completed_at")),
             raw=data,
         )
 
