@@ -29,9 +29,11 @@ from octoxlabs.exceptions import (
     WaitTimeoutError,
 )
 from octoxlabs.resources._base import UNSET
+from octoxlabs.resources.adapters import MASK
 from octoxlabs.token_cache import TokenCache
 
 __all__ = [
+    "MASK",
     "UNSET",
     "APIConnectionError",
     "APIError",

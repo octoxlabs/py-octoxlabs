@@ -17,6 +17,7 @@ from typing import Any, Self
 
 __all__ = [
     "Adapter",
+    "AdapterOption",
     "AdapterStatus",
     "Case",
     "CaseComment",
@@ -31,7 +32,10 @@ __all__ = [
     "CaseTargets",
     "Company",
     "Connection",
+    "ConnectionOption",
     "ConnectionTest",
+    "ConnectionTestJob",
+    "Connector",
     "CurrentUser",
     "Dashboard",
     "DashboardData",
@@ -217,6 +221,67 @@ class Adapter:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AdapterOption:
+    """A setting an adapter's connections take, such as its host or API key."""
+
+    name: str
+    label: str
+    type: str
+    """``char``, ``int``, ``bool`` or ``list``; ``file`` for a file's content and ``text`` for long text, both
+    stored as text."""
+    required: bool
+    sensitive: bool
+    """Whether the value is a secret: the server stores it encrypted and returns it masked."""
+    advanced: bool
+    default: Any
+    choices: list[Any] | None
+    """The values the setting accepts, when it accepts only some."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def value_type(self) -> str:
+        """The type of the stored value: ``file`` and ``text`` settings are ``char``."""
+        return "char" if self.type in ("file", "text") else self.type
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        choices = data.get("select_options")
+        return cls(
+            name=data["name"],
+            label=data.get("label") or data["name"],
+            type=str(data.get("input_type") or "char"),
+            required=data.get("rules") == "required",
+            sensitive=bool(data.get("is_sensitive")),
+            advanced=bool(data.get("advanced")),
+            default=data.get("default"),
+            choices=list(choices) if isinstance(choices, list) and choices else None,
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectionOption:
+    """The value of one setting of a connection."""
+
+    name: str
+    value: Any
+    """The value, typed; ``"**********"`` for a secret that is set, ``None`` when unset."""
+    sensitive: bool
+    type: str | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            name=data["name"],
+            value=data.get("typed_value"),
+            sensitive=bool(data.get("is_sensitive")),
+            type=data.get("option_type"),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Connection:
     """A configured connection of an adapter."""
 
@@ -232,14 +297,22 @@ class Connection:
     status: bool | None
     """Whether the last connection test passed."""
     created_at: datetime | None
+    options: list[ConnectionOption] = field(default_factory=list)
+    """The connection's settings; empty in lists, which leave them out."""
     raw: JSON = field(default_factory=dict, repr=False, compare=False)
 
     @classmethod
     def from_api(cls, data: JSON) -> Self:
+        options = data.get("option_connections")
         return cls(
             id=data["id"],
             name=data["name"],
             description=data.get("description") or "",
+            options=[
+                ConnectionOption.from_api(item)
+                for item in (options if isinstance(options, list) else [])
+                if isinstance(item, dict) and item.get("name")
+            ],
             adapter_id=data["adapter"],
             adapter_name=data.get("adapter_name"),
             adapter_slug=data.get("adapter_slug"),
@@ -264,7 +337,30 @@ class ConnectionTest:
     """The reason the test failed, when the server gave one as text."""
     data: Any
     """What the connector reported, as the API returned it."""
+    connection_name: str | None = None
+    adapter_name: str | None = None
+    error: str | None = None
+    """Why a test of many connections could not test this one: ``timeout``, ``not_found``, ``unreachable``,
+    ``invalid_token`` or ``exception``. ``None`` when the test ran, whatever its result."""
     raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_job_result(cls, data: JSON) -> Self:
+        """One result of a test of many connections."""
+        detail = data.get("detail")
+        status = data.get("status_code")
+        error = data.get("error")
+        return cls(
+            connection_id=int(data.get("connection_id") or 0),
+            ok=bool(data.get("ok")),
+            status_code=status if isinstance(status, int) else None,
+            message=detail if isinstance(detail, str) and detail else None,
+            data=detail,
+            connection_name=data.get("connection_name"),
+            adapter_name=data.get("adapter_name"),
+            error=error if isinstance(error, str) and error else None,
+            raw=data,
+        )
 
     @classmethod
     def from_api(cls, data: JSON, *, connection_id: int, ok: bool) -> Self:
@@ -280,6 +376,83 @@ class ConnectionTest:
             status_code=status if isinstance(status, int) else None,
             message=message if isinstance(message, str) and message else None,
             data=result,
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectionTestJob:
+    """A test of many connections, which the server runs in the background."""
+
+    id: str
+    status: str
+    """``processing``, ``completed`` or ``failed``."""
+    total: int
+    processed: int
+    successful: int
+    failed: int
+    results: list[ConnectionTest]
+    """The connections tested so far."""
+    error: str | None
+    """Why the job itself failed, when it did."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def is_finished(self) -> bool:
+        return self.status != "processing"
+
+    @classmethod
+    def from_api(cls, job_id: str, data: JSON) -> Self:
+        results = data.get("results")
+        return cls(
+            id=str(data.get("job_id") or job_id),
+            status=str(data.get("status") or "processing"),
+            total=int(data.get("total") or 0),
+            processed=int(data.get("processed") or 0),
+            successful=int(data.get("successful") or 0),
+            failed=int(data.get("failed") or 0),
+            results=[
+                ConnectionTest.from_job_result(item)
+                for item in (results if isinstance(results, list) else [])
+                if isinstance(item, dict)
+            ],
+            error=data.get("error") or None,
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Connector:
+    """A connector: the service that runs adapters and fetches their data, on the server or near the sources."""
+
+    id: int
+    name: str
+    url: str
+    token: str | None
+    """The connector's token, masked by servers that mask it; never needed to use the connector."""
+    https_proxy: str | None
+    https_proxy_username: str | None
+    has_proxy_password: bool
+    constant: bool
+    """Whether this is the installation's own connector, which cannot be deleted."""
+    connection_count: int
+    last_check: bool | None
+    """Whether the last test reached the connector; ``None`` when it was never tested."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            name=data["name"],
+            url=data.get("url") or "",
+            token=data.get("token") or None,
+            https_proxy=data.get("https_proxy") or None,
+            https_proxy_username=data.get("https_proxy_username") or None,
+            has_proxy_password=bool(data.get("https_proxy_password")),
+            constant=bool(data.get("is_constant")),
+            connection_count=int(data.get("connection_count") or 0),
+            last_check=data.get("last_check"),
             raw=data,
         )
 

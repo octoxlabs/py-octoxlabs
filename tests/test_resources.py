@@ -119,6 +119,10 @@ def test_connection_filters(api: responses.RequestsMock, client: OctoxLabs) -> N
 
 
 def test_create_connection_sends_options_by_name(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(
+        f"{BASE_URL}/adapters/options/16",
+        json=[{"name": "host", "input_type": "char"}, {"name": "port", "input_type": "int"}],
+    )
     api.post(
         f"{BASE_URL}/adapters/connections",
         status=201,

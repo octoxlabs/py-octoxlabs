@@ -3,9 +3,11 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import html
 import json
 import logging
 import platform
+import re
 import threading
 import time
 import warnings
@@ -51,14 +53,23 @@ RETRY_STATUSES: Final = frozenset({502, 503, 504})
 # Only requests that are safe to send twice are retried. Searches are POSTs and are not retried.
 RETRY_METHODS: Final = frozenset({"GET", "HEAD", "OPTIONS"})
 ERROR_TEXT_LIMIT: Final = 500
+DEBUG_BODY_LIMIT: Final = 2000
+REDACTED: Final = "***"
+# Keys whose values are secrets, in request and response bodies written to the debug log.
+_SECRET_KEY = re.compile(r"pass|secret|token|key|access|refresh|credential|auth|certificate|keytab|private", re.I)
 
 
-def normalize_base_url(url: str) -> str:
+def normalize_base_url(url: str, api_prefix: str = API_PREFIX) -> str:
     """Turn the address of an Octox Labs instance into the base URL of its API.
 
     The API is served under ``/api`` on the same address as the web interface. The prefix is appended unless the
     URL already ends with it, and trailing slashes are dropped, so ``https://octox.example.com``,
     ``https://octox.example.com/`` and ``https://octox.example.com/api`` all give ``https://octox.example.com/api``.
+
+    Args:
+        url: The address of the instance.
+        api_prefix: The path the API is served under. ``""`` for a server that serves the API at its root, such as
+            the backend's development server.
 
     Raises:
         ConfigurationError: The URL has no ``http``/``https`` scheme or host, or carries a query or fragment.
@@ -71,8 +82,11 @@ def normalize_base_url(url: str) -> str:
     if parts.query or parts.fragment:
         raise ConfigurationError(f"Invalid Octox Labs URL {url!r}: it must not contain a query or fragment")
     path = parts.path.rstrip("/")
-    if not path.endswith(API_PREFIX):
-        path += API_PREFIX
+    prefix = api_prefix.rstrip("/")
+    if prefix and not prefix.startswith("/"):
+        raise ConfigurationError(f"Invalid API prefix {api_prefix!r}: it must start with /, such as /api")
+    if not path.endswith(prefix):
+        path += prefix
     return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
 
 
@@ -110,7 +124,7 @@ def _error_message(response: requests.Response, body: Any) -> str:
         return "; ".join(f"{path}: {message}" if path else message for path, message in messages)
     if isinstance(body, dict | list):
         return json.dumps(body, ensure_ascii=False)
-    return response.reason or f"HTTP {response.status_code}"
+    return _django_error_summary(response.text) or response.reason or f"HTTP {response.status_code}"
 
 
 def _field_messages(value: Any, path: str) -> list[tuple[str, str]] | None:
@@ -145,11 +159,61 @@ def _join(path: str, name: str) -> str:
 
 
 def _decode_body(response: requests.Response) -> Any:
-    """The JSON body of a response, or its text (trimmed) when it is not JSON."""
+    """The JSON body of a response, or its text (trimmed) when it is not JSON.
+
+    The page Django shows for an unhandled exception when the server runs with ``DEBUG`` on is summarized to the
+    exception and where it was raised, instead of the first few hundred characters of its HTML.
+    """
     try:
         return response.json()
     except ValueError:
-        return response.text[:ERROR_TEXT_LIMIT] or None
+        text = response.text
+        return _django_error_summary(text) or text[:ERROR_TEXT_LIMIT] or None
+
+
+_DJANGO_TITLE = re.compile(r"<title>\s*(.*?)\s*</title>", re.S)
+_DJANGO_VALUE = re.compile(r'<pre class="exception_value">(.*?)</pre>', re.S)
+_DJANGO_LOCATION = re.compile(
+    r"<th[^>]*>\s*Exception Location:\s*</th>\s*<td>\s*<span class=\"fname\">(.*?)</span>,\s*line (\d+)", re.S
+)
+
+
+def _django_error_summary(text: str) -> str | None:
+    """``ValueError: invalid literal for int() (connection.py:126)`` from Django's debug error page, or ``None``."""
+    value = _DJANGO_VALUE.search(text)
+    if value is None:
+        return None
+    title = _DJANGO_TITLE.search(text)
+    exception = title.group(1).split(" at ", 1)[0] if title else "Server error"
+    summary = f"{exception}: {html.unescape(value.group(1)).strip()}"
+    location = _DJANGO_LOCATION.search(text)
+    if location:
+        summary += f" ({location.group(1).rsplit('/', 1)[-1]}:{location.group(2)})"
+    return summary
+
+
+def redact(value: Any) -> Any:
+    """A copy of a request or response body with its secrets replaced, for logging.
+
+    Values under keys that name a secret are replaced, and so are the values of ``{"name": ..., "value": ...}``
+    pairs whose name does, as connection settings are sent.
+    """
+    if isinstance(value, dict):
+        named = isinstance(value.get("name"), str) and _SECRET_KEY.search(value["name"]) and "value" in value
+        return {
+            key: REDACTED
+            if (_SECRET_KEY.search(str(key)) or (named and key == "value")) and item not in (None, "")
+            else redact(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [redact(item) for item in value]
+    return value
+
+
+def _debug_body(body: Any) -> str:
+    text = json.dumps(redact(body), ensure_ascii=False, default=str)
+    return text if len(text) <= DEBUG_BODY_LIMIT else f"{text[:DEBUG_BODY_LIMIT]}… ({len(text)} characters)"
 
 
 class HTTPClient:
@@ -175,10 +239,11 @@ class HTTPClient:
         max_retries: int = DEFAULT_MAX_RETRIES,
         user_agent: str | None = None,
         token_cache: TokenCache | None = None,
+        api_prefix: str = API_PREFIX,
     ) -> None:
         if not token:
             raise ConfigurationError("An API token is required")
-        self.base_url = normalize_base_url(url)
+        self.base_url = normalize_base_url(url, api_prefix)
         self.timeout = timeout
         self._token = token
         self._access_token: str | None = None
@@ -263,16 +328,18 @@ class HTTPClient:
         return self._handle(response, method, url)
 
     @contextmanager
-    def stream(self, method: str, path: str, *, json: Any = None) -> Iterator[requests.Response]:
+    def stream(
+        self, method: str, path: str, *, params: dict[str, Any] | None = None, json: Any = None
+    ) -> Iterator[requests.Response]:
         """Send a request and yield its response unread, to read a large body in chunks. Failures raise as for
         :meth:`request`; the response is closed when the block ends."""
         url = f"{self.base_url}{path}"
-        response = self._send(method, url, params=None, json=json, authenticated=True, stream=True)
+        response = self._send(method, url, params=params, json=json, authenticated=True, stream=True)
         if response.status_code == 401:
             response.close()
             logger.debug("Access token refused; exchanging the API token again")
             self._invalidate_access_token()
-            response = self._send(method, url, params=None, json=json, authenticated=True, stream=True)
+            response = self._send(method, url, params=params, json=json, authenticated=True, stream=True)
         try:
             if response.status_code >= 400:
                 self._handle(response, method, url)
@@ -291,6 +358,8 @@ class HTTPClient:
         stream: bool = False,
     ) -> requests.Response:
         headers = {"Authorization": f"Bearer {self._get_access_token()}"} if authenticated else None
+        if json is not None and logger.isEnabledFor(logging.DEBUG):
+            logger.debug("%s %s request body: %s", method, url, _debug_body(json))
         started = time.monotonic()
         try:
             response = self._session.request(
@@ -308,6 +377,9 @@ class HTTPClient:
         logger.debug(
             "%s %s -> %s (%.0f ms)", method, response.url, response.status_code, (time.monotonic() - started) * 1000
         )
+        if not stream and response.content and logger.isEnabledFor(logging.DEBUG):
+            body = _decode_body(response)
+            logger.debug("Response body: %s", _debug_body(body) if isinstance(body, dict | list) else body)
         return response
 
     def _handle(self, response: requests.Response, method: str, url: str) -> Any:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import warnings
 
 import pytest
@@ -23,7 +24,7 @@ from octoxlabs import (
     RateLimitError,
     ServerError,
 )
-from octoxlabs._http import HTTPClient, normalize_base_url
+from octoxlabs._http import HTTPClient, normalize_base_url, redact
 from tests.conftest import API_TOKEN, BASE_URL, INSTANCE_URL, TOKEN_URL, make_jwt
 
 PING_URL = f"{BASE_URL}/api/ping"
@@ -323,3 +324,117 @@ def test_ping_reports_unexpected_answer(api: responses.RequestsMock, client: Oct
     api.get(PING_URL, json={"pong": "no"})
 
     assert client.ping() is False
+
+
+# -- API prefix ---------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("url", "prefix", "expected"),
+    [
+        ("http://localhost:8000", "", "http://localhost:8000"),
+        ("http://localhost:8000/", "", "http://localhost:8000"),
+        ("https://octox.example.com/gateway", "/octox/api/", "https://octox.example.com/gateway/octox/api"),
+    ],
+)
+def test_normalize_base_url_with_another_prefix(url: str, prefix: str, expected: str) -> None:
+    assert normalize_base_url(url, prefix) == expected
+
+
+def test_normalize_base_url_rejects_a_relative_prefix() -> None:
+    with pytest.raises(ConfigurationError, match="must start with /"):
+        normalize_base_url("http://localhost:8000", "api")
+
+
+def test_a_server_without_a_prefix(mocked: responses.RequestsMock) -> None:
+    mocked.post("http://localhost:8000/api/token/token", json={"access": make_jwt()})
+    mocked.get("http://localhost:8000/api/ping", json={"pong": "ok"})
+
+    with OctoxLabs(url="http://localhost:8000", token=API_TOKEN, api_prefix="") as octox:
+        assert octox.base_url == "http://localhost:8000"
+        assert octox.ping()
+
+
+# -- Requests to any endpoint -------------------------------------------------------------------------------------
+
+
+def test_request_to_any_endpoint(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(
+        f"{BASE_URL}/discoveries/discoveries",
+        json={"id": 9},
+        match=[matchers.query_string_matcher("a=1"), matchers.json_params_matcher({"x": 1})],
+    )
+
+    assert client.request("post", "discoveries/discoveries", params={"a": 1, "b": None}, json={"x": 1}) == {"id": 9}
+
+
+def test_request_needs_a_path(client: OctoxLabs) -> None:
+    with pytest.raises(ValueError, match="path must name an endpoint"):
+        client.request("GET", " ")
+
+
+def test_stream_any_endpoint(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(f"{BASE_URL}/files/1", body=b"abc", match=[matchers.query_string_matcher("v=2")])
+
+    with client.stream("GET", "/files/1", params={"v": 2}) as response:
+        assert response.content == b"abc"
+
+
+# -- Debug output -------------------------------------------------------------------------------------------------
+
+DJANGO_PAGE = """<html><head><title>ValueError at /adapters/connections/5</title></head><body>
+<pre class="exception_value">invalid literal for int() with base 10: &#x27;abc&#x27;</pre>
+<table><tr><th scope="row">Exception Location:</th>
+<td><span class="fname">/app/applications/adapters/models/connection.py</span>, line 126, in typed_value</td></tr>
+</table></body></html>"""
+
+
+def test_django_debug_page_is_summarized(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(f"{BASE_URL}/adapters/connections/5", status=500, body=DJANGO_PAGE, content_type="text/html")
+
+    with pytest.raises(ServerError) as caught:
+        client.connections.get(5)
+
+    assert "ValueError: invalid literal for int() with base 10: 'abc' (connection.py:126)" in str(caught.value)
+
+
+def test_django_debug_page_without_title_or_location(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(PING_URL, status=500, body='<pre class="exception_value">boom</pre>', content_type="text/html")
+
+    with pytest.raises(ServerError, match="Server error: boom"):
+        client.ping()
+
+
+def test_redact_hides_secrets() -> None:
+    body = {
+        "token": "t",
+        "name": "x",
+        "nested": [{"password": "p", "keep": 1, "empty_secret": ""}],
+        "option_connections": [{"name": "api_key", "value": "k"}, {"name": "host", "value": "h"}],
+    }
+
+    assert redact(body) == {
+        "token": "***",
+        "name": "x",
+        "nested": [{"password": "***", "keep": 1, "empty_secret": ""}],
+        "option_connections": [{"name": "api_key", "value": "***"}, {"name": "host", "value": "h"}],
+    }
+
+
+def test_debug_log_shows_redacted_bodies(
+    api: responses.RequestsMock, client: OctoxLabs, caplog: pytest.LogCaptureFixture
+) -> None:
+    api.post(f"{BASE_URL}/x", json={"access": "secret-access", "items": list(range(1000))})
+    api.get(f"{BASE_URL}/y", status=404, body="missing", content_type="text/plain")
+
+    with caplog.at_level(logging.DEBUG, logger="octoxlabs"):
+        client.request("POST", "/x", json={"password": "hunter2", "name": "n"})
+        with pytest.raises(NotFoundError):
+            client.request("GET", "/y")
+
+    text = caplog.text
+    assert 'request body: {"password": "***", "name": "n"}' in text
+    assert "hunter2" not in text
+    assert "secret-access" not in text
+    assert "characters)" in text
+    assert "Response body: missing" in text

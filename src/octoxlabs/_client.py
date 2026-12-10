@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from types import TracebackType
-from typing import Final, Self
+from typing import Any, Final, Self
 
-from octoxlabs._http import DEFAULT_MAX_RETRIES, DEFAULT_TIMEOUT, HTTPClient, Timeout
+import requests
+
+from octoxlabs._http import API_PREFIX, DEFAULT_MAX_RETRIES, DEFAULT_TIMEOUT, HTTPClient, Timeout
 from octoxlabs.exceptions import ConfigurationError
 from octoxlabs.models import CurrentUser
 from octoxlabs.resources import (
@@ -16,6 +19,7 @@ from octoxlabs.resources import (
     CasesResource,
     CompaniesResource,
     ConnectionsResource,
+    ConnectorsResource,
     DashboardsResource,
     DeviceRelationsResource,
     DiscoveriesResource,
@@ -51,6 +55,12 @@ _TRUE: Final = frozenset({"1", "true", "yes", "on"})
 _FALSE: Final = frozenset({"0", "false", "no", "off"})
 
 
+def _api_path(path: str) -> str:
+    if not path.strip():
+        raise ValueError("path must name an endpoint, such as /discoveries/last")
+    return path if path.startswith("/") else f"/{path}"
+
+
 def _parse_bool(name: str, value: str) -> bool:
     normalized = value.strip().lower()
     if normalized in _TRUE:
@@ -77,6 +87,9 @@ class OctoxLabs:
         user_agent: A product token, such as ``my-tool/1.2``, sent ahead of the SDK's own ``User-Agent``.
         token_cache: Where to keep access tokens between processes; see :mod:`octoxlabs.token_cache`. The server
             rate-limits token exchanges, so programs that start often, such as command-line tools, should pass one.
+        api_prefix: The path the API is served under, ``/api`` behind the web server of an installation. Pass
+            ``""`` to talk to a server that serves the API at its root, such as the backend's development server at
+            ``http://localhost:8000``.
 
     The client holds a connection pool; close it with :meth:`close`, or use it as a context manager::
 
@@ -87,6 +100,7 @@ class OctoxLabs:
         inventory: The asset inventories: ``octox.inventory.devices.search("OS.Type = windows")``.
         adapters: The integrations assets are fetched from.
         connections: The configured connections of adapters.
+        connectors: The services that run adapters and fetch their data.
         discoveries: Discovery runs.
         queries: Saved queries.
         tags: Tags of inventory records.
@@ -125,6 +139,7 @@ class OctoxLabs:
         max_retries: int = DEFAULT_MAX_RETRIES,
         user_agent: str | None = None,
         token_cache: TokenCache | None = None,
+        api_prefix: str = API_PREFIX,
     ) -> None:
         self._http = HTTPClient(
             url=url,
@@ -135,10 +150,12 @@ class OctoxLabs:
             max_retries=max_retries,
             user_agent=user_agent,
             token_cache=token_cache,
+            api_prefix=api_prefix,
         )
         self.inventory = InventoryNamespace(self._http)
         self.adapters = AdaptersResource(self._http)
         self.connections = ConnectionsResource(self._http)
+        self.connectors = ConnectorsResource(self._http)
         self.discoveries = DiscoveriesResource(self._http)
         self.queries = QueriesResource(self._http)
         self.tags = TagsResource(self._http)
@@ -174,6 +191,7 @@ class OctoxLabs:
         max_retries: int = DEFAULT_MAX_RETRIES,
         user_agent: str | None = None,
         token_cache: TokenCache | None = None,
+        api_prefix: str = API_PREFIX,
         environ: Mapping[str, str] | None = None,
     ) -> Self:
         """Create a client from environment variables.
@@ -201,12 +219,48 @@ class OctoxLabs:
             max_retries=max_retries,
             user_agent=user_agent,
             token_cache=token_cache,
+            api_prefix=api_prefix,
         )
 
     @property
     def base_url(self) -> str:
-        """The base URL of the API, with its ``/api`` prefix."""
+        """The base URL of the API, with its ``/api`` prefix unless the client was given another one."""
         return self._http.base_url
+
+    def request(self, method: str, path: str, *, params: Mapping[str, Any] | None = None, json: Any = None) -> Any:
+        """Send a request to any endpoint, for the ones the SDK does not cover yet.
+
+        Authentication, renewing the access token and turning failures into exceptions work as for every other
+        call.
+
+        Args:
+            method: The HTTP method, such as ``GET``.
+            path: The endpoint below the API's base URL, such as ``/discoveries/last``.
+            params: Query parameters; the ones whose value is ``None`` are left out.
+            json: The JSON request body.
+
+        Returns:
+            The decoded JSON body, or ``None`` when the response has no body.
+
+        Raises:
+            InvalidResponseError: The response is not JSON; use :meth:`stream` for files.
+        """
+        return self._http.request(method.upper(), _api_path(path), params=dict(params or {}), json=json)
+
+    @contextmanager
+    def stream(
+        self, method: str, path: str, *, params: Mapping[str, Any] | None = None, json: Any = None
+    ) -> Iterator[requests.Response]:
+        """Send a request to any endpoint and yield its response unread, to read a file or a large body in chunks.
+
+        Failures raise as for :meth:`request`; the response is closed when the block ends::
+
+            with octox.stream("POST", "/export-import/export", json={"export_type": "queries"}) as response:
+                for chunk in response.iter_content(65536):
+                    ...
+        """
+        with self._http.stream(method.upper(), _api_path(path), params=dict(params or {}), json=json) as response:
+            yield response
 
     def ping(self) -> bool:
         """Check that the API is reachable and the token is accepted.

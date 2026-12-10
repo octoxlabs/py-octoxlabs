@@ -8,11 +8,33 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `AdaptersResource.options()`: the settings an adapter's connections take, with their types, defaults and choices,
+  and which are required or secret. `list()` and `iter()` filter by `categories` and `configured`.
+- `ConnectionsResource.update()` changes a connection: name, description, enabled, connector and settings. Only what
+  is given changes; the other settings keep their values. `replace()` sets every setting at once.
+- Connection settings are checked against the adapter's options before they are sent: unknown settings, values of
+  the wrong type, values outside a setting's choices and, on create, missing required settings raise `ValueError`.
+  Lists may be given as lists. Changing a host setting needs the connection's secrets again.
+- `Connection.options`: a connection's settings, with secrets masked as `MASK`.
+- `ConnectionsResource.set_enabled()`, `test_many()`, `test_job()` and `wait_test_job()`: enable or disable the
+  connections of an adapter or of the installation, and test many connections in the background.
+- `ConnectionsResource.list()` filters by `connector_id` and by `passing`, the result of the last test.
+- `octox.connectors`: list, read, add, change, delete and test connectors.
+- `OctoxLabs.request()` and `OctoxLabs.stream()`: call any endpoint, with the client's authentication and errors.
+- `api_prefix`: talk to a server that serves the API under another path, or at its root (`""`), such as the
+  backend's development server.
+- The debug log shows request and response bodies, with secrets replaced.
 - Examples: an inventory summary, scrolling one batch per run, a dashboard's data, CSV, Health Check (PDF) and CBOM
   (CycloneDX 1.6) reports, and a file-based token cache. `examples/README.md` lists them.
 
+### Changed
+
+- A server error page that Django shows with `DEBUG` on is reduced to the exception and where it was raised.
+
 ### Fixed
 
+- `connections.test()` sent list settings back as the text of a Python list (`['a', 'b']`); they are sent as the
+  comma-separated text the server stores.
 - `reports.download()` saves under a name that is valid on every platform: the server names reports after their
   titles, and a title such as `Devices: Linux` held a character Windows refuses.
 

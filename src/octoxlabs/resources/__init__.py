@@ -1,6 +1,6 @@
 """The API resources, reached as attributes of :class:`octoxlabs.OctoxLabs`, such as ``octox.adapters``."""
 
-from octoxlabs.resources.adapters import AdaptersResource, ConnectionsResource
+from octoxlabs.resources.adapters import MASK, AdaptersResource, ConnectionsResource, ConnectorsResource
 from octoxlabs.resources.cases import CaseLabelsResource, CaseRulesResource, CasesResource, TeamsResource
 from octoxlabs.resources.companies import CompaniesResource, DomainsResource
 from octoxlabs.resources.configurations import (
@@ -22,6 +22,7 @@ from octoxlabs.resources.reports import ReportSchedulesResource, ReportsResource
 from octoxlabs.resources.users import GroupsResource, PermissionsResource, Role, UsersResource
 
 __all__ = [
+    "MASK",
     "AdaptersResource",
     "AdvancedConfigurationResource",
     "CaseLabelsResource",
@@ -29,6 +30,7 @@ __all__ = [
     "CasesResource",
     "CompaniesResource",
     "ConnectionsResource",
+    "ConnectorsResource",
     "DashboardsResource",
     "DeviceRelationsResource",
     "DiscoveriesResource",
