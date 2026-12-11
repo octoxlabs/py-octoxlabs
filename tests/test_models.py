@@ -69,6 +69,25 @@ def test_adapter_from_api() -> None:
     assert "raw" not in repr(adapter)
 
 
+def test_adapter_mappings() -> None:
+    adapter = Adapter.from_api(
+        {
+            "id": 7,
+            "name": "AWS EC2",
+            "slug": "aws-ec2",
+            "status": 1,
+            "mappings": {"device": ["IpAddresses", "OS.Type"], "policy": ["PolicyId"], "user": None},
+        }
+    )
+
+    assert adapter.mappings == {"device": ["IpAddresses", "OS.Type"], "policy": ["PolicyId"], "user": []}
+    assert adapter.fills("OS.Type")
+    assert adapter.fills("os.type", "Device")
+    assert not adapter.fills("OS.Type", "policy")
+    assert not adapter.fills("Hostname")
+    assert Adapter.from_api({"id": 1, "name": "x", "slug": "x", "mappings": ["not", "a", "dict"]}).mappings == {}
+
+
 def test_connection_from_api_parses_timestamps() -> None:
     connection = Connection.from_api(
         {

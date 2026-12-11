@@ -213,10 +213,25 @@ class Adapter:
     beta: bool
     status: AdapterStatus
     connection_count: int | None
+    mappings: dict[str, list[str]] = field(default_factory=dict)
+    """The fields the adapter fills, by inventory, such as ``{"device": ["IpAddresses", "OS.Type"]}``."""
     raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    def fills(self, field_name: str, inventory: str | None = None) -> bool:
+        """Whether the adapter fills ``field_name``, such as ``OS.Type``, in ``inventory`` or in any inventory.
+
+        Field and inventory names are compared without regard to case.
+        """
+        wanted = field_name.casefold()
+        return any(
+            wanted in (name.casefold() for name in names)
+            for kind, names in self.mappings.items()
+            if inventory is None or kind.casefold() == inventory.casefold()
+        )
 
     @classmethod
     def from_api(cls, data: JSON) -> Self:
+        mappings = data.get("mappings")
         return cls(
             id=data["id"],
             name=data["name"],
@@ -227,6 +242,9 @@ class Adapter:
             beta=bool(data.get("beta")),
             status=AdapterStatus(data.get("status", AdapterStatus.NONE)),
             connection_count=data.get("connection_count"),
+            mappings={str(kind): _str_list(names) for kind, names in mappings.items()}
+            if isinstance(mappings, dict)
+            else {},
             raw=data,
         )
 

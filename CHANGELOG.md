@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `Adapter.mappings`, the fields an adapter fills by inventory, and `Adapter.fills(field_name, inventory=None)`.
+
 ## [1.0.0rc12] - 2026-12-11
 
 ### Added
