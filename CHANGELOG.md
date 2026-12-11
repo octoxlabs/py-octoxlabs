@@ -8,7 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- `Adapter.mappings`, the fields an adapter fills by inventory, and `Adapter.fills(field_name, inventory=None)`.
+- `Adapter.mappings`, the fields an adapter fills by inventory, and `Adapter.fills(field_name, inventory=None)`. A
+  field counts as filled when the adapter maps it, a field it belongs to or a field within it: an adapter that maps
+  `WindowsFeatures` fills `WindowsFeatures.Name`.
+- `discoveries.connections(discovery_id, status=None, inventory=None)`: how each connection fared in a discovery, a
+  `DiscoveryConnection` per connection and inventory, with its status, duration, time in the queue and last logged
+  error. `DiscoveryConnection.has_errors` is true for a connection that failed, and for one that succeeded with an
+  error logged, when some of its targets failed.
 
 ## [1.0.0rc12] - 2026-12-11
 

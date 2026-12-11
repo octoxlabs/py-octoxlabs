@@ -11,6 +11,8 @@ from octoxlabs.models import (
     Connection,
     Dashboard,
     Discovery,
+    DiscoveryConnection,
+    DiscoveryConnectionStatus,
     DiscoveryStatus,
     Domain,
     Group,
@@ -86,6 +88,56 @@ def test_adapter_mappings() -> None:
     assert not adapter.fills("OS.Type", "policy")
     assert not adapter.fills("Hostname")
     assert Adapter.from_api({"id": 1, "name": "x", "slug": "x", "mappings": ["not", "a", "dict"]}).mappings == {}
+
+
+def test_an_adapter_fills_the_fields_within_and_around_what_it_maps() -> None:
+    adapter = Adapter.from_api(
+        {"id": 153, "name": "WMI", "slug": "wmi", "mappings": {"device": ["WindowsFeatures", "OS.Type"]}}
+    )
+
+    assert adapter.fills("WindowsFeatures.Name")
+    assert adapter.fills("windowsfeatures.version", "device")
+    assert adapter.fills("OS")
+    assert not adapter.fills("OS.Bitness")
+    assert not adapter.fills("WindowsFeaturesCount")
+    assert not adapter.fills("Windows")
+
+
+def test_discovery_connection_from_api() -> None:
+    row = DiscoveryConnection.from_api(
+        {
+            "id": 3080,
+            "discovery_id": 164,
+            "connection_id": 33,
+            "connection_name": "octox-win-lab",
+            "adapter_slug": "wmi",
+            "inventory": "device",
+            "status": 2,
+            "start_time": "2026-12-11T04:01:56.706746+03:00",
+            "end_time": "2026-12-11T04:02:51.001420+03:00",
+            "duration": "00:00:54.294674",
+            "queue_duration": "1 02:00:07",
+            "last_log": "WMI inventory collect failed for one host\n",
+        }
+    )
+
+    assert row.status is DiscoveryConnectionStatus.SUCCESS
+    assert row.duration == timedelta(seconds=54.294674)
+    assert row.queue_duration == timedelta(days=1, hours=2, seconds=7)
+    assert row.last_log == "WMI inventory collect failed for one host"
+    assert row.has_errors
+    assert row.started_at is not None
+
+
+@pytest.mark.parametrize(("status", "last_log", "errors"), [(3, None, True), (2, "  ", False), (2, None, False)])
+def test_discovery_connection_errors(status: int, last_log: str | None, errors: bool) -> None:
+    row = DiscoveryConnection.from_api(
+        {"id": 1, "discovery_id": 2, "connection_id": 3, "status": status, "last_log": last_log, "duration": None}
+    )
+
+    assert row.has_errors is errors
+    assert row.duration is None
+    assert (row.connection_name, row.adapter_slug, row.inventory) == ("", "", "")
 
 
 def test_connection_from_api_parses_timestamps() -> None:

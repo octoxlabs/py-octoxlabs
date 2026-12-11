@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import os
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
@@ -8,7 +9,7 @@ from typing import IO, Any, Final
 from octoxlabs import _files
 from octoxlabs._pagination import Page
 from octoxlabs._waiting import wait_until
-from octoxlabs.models import Discovery, DiscoveryStatus
+from octoxlabs.models import Discovery, DiscoveryConnection, DiscoveryConnectionStatus, DiscoveryStatus
 from octoxlabs.resources._base import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -22,6 +23,11 @@ from octoxlabs.resources.activities import _log_filters
 __all__ = ["DiscoveriesResource"]
 
 LOGS_PATH: Final = "/discoveries/download"
+
+
+class _DiscoveryConnections(ModelResource[DiscoveryConnection]):
+    path = "/discoveries/connections"
+    parse = DiscoveryConnection.from_api
 
 
 class DiscoveriesResource(ModelResource[Discovery]):
@@ -58,6 +64,28 @@ class DiscoveriesResource(ModelResource[Discovery]):
 
     def get(self, discovery_id: int) -> Discovery:
         return self._get(discovery_id)
+
+    def connections(
+        self,
+        discovery_id: int,
+        *,
+        status: DiscoveryConnectionStatus | None = None,
+        inventory: str | None = None,
+    ) -> builtins.list[DiscoveryConnection]:
+        """How each connection fared in a discovery: a row per connection and inventory it fetched.
+
+        The rows come in progress first, then failed, succeeded and queued. A row that succeeded can still carry an
+        error in ``last_log``, when some of the connection's targets failed: see
+        :attr:`DiscoveryConnection.has_errors`.
+
+        Args:
+            status: Only rows in this status.
+            inventory: Only rows of this inventory, such as ``device``.
+        """
+        params = compact(
+            discovery_id=discovery_id, status=int(status) if status is not None else None, inventory=inventory
+        )
+        return list(_DiscoveryConnections(self._http)._iter(page_size=MAX_PAGE_SIZE, params=params))
 
     def last(self) -> Discovery | None:
         """The most recent discovery that has started, in any status; ``None`` when there is none.

@@ -10,7 +10,7 @@ import responses
 from responses import matchers
 
 from octoxlabs import BadRequestError, InvalidResponseError, OctoxLabs, WaitTimeoutError
-from octoxlabs.models import AdapterStatus, DiscoveryStatus, Inventory
+from octoxlabs.models import AdapterStatus, DiscoveryConnectionStatus, DiscoveryStatus, Inventory
 from tests.conftest import BASE_URL
 
 
@@ -281,6 +281,21 @@ def test_get_discovery(api: responses.RequestsMock, client: OctoxLabs) -> None:
     api.get(f"{BASE_URL}/discoveries/discoveries/7", json=discovery(7))
 
     assert client.discoveries.get(7).id == 7
+
+
+def test_discovery_connections(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    row = {"id": 1, "discovery_id": 7, "connection_id": 33, "status": 3, "inventory": "device"}
+    api.get(
+        f"{BASE_URL}/discoveries/connections",
+        json=page([row]),
+        match=query_string("discovery_id=7&status=3&inventory=device&page=1&size=500"),
+    )
+    api.get(f"{BASE_URL}/discoveries/connections", json=page([]), match=query_string("discovery_id=8&page=1&size=500"))
+
+    rows = client.discoveries.connections(7, status=DiscoveryConnectionStatus.ERROR, inventory="device")
+
+    assert [(item.connection_id, item.status) for item in rows] == [(33, DiscoveryConnectionStatus.ERROR)]
+    assert client.discoveries.connections(8) == []
 
 
 def test_last_discovery(api: responses.RequestsMock, client: OctoxLabs) -> None:

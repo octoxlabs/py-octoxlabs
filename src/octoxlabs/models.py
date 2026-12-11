@@ -10,6 +10,7 @@ the field map of each installation, so they are returned as plain dictionaries.
 from __future__ import annotations
 
 import dataclasses
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from enum import IntEnum, StrEnum
@@ -47,6 +48,8 @@ __all__ = [
     "DashboardData",
     "DeviceRelation",
     "Discovery",
+    "DiscoveryConnection",
+    "DiscoveryConnectionStatus",
     "DiscoverySchedule",
     "DiscoveryStatus",
     "Domain",
@@ -120,6 +123,15 @@ class DiscoveryStatus(_OpenIntEnum):
     DONE = 2
     ERROR = 3
     PENDING = 4
+
+
+class DiscoveryConnectionStatus(_OpenIntEnum):
+    """How a connection fared at fetching one inventory in a discovery."""
+
+    IN_PROGRESS = 1
+    SUCCESS = 2
+    ERROR = 3
+    QUEUED = 4
 
 
 class Inventory(StrEnum):
@@ -220,13 +232,16 @@ class Adapter:
     def fills(self, field_name: str, inventory: str | None = None) -> bool:
         """Whether the adapter fills ``field_name``, such as ``OS.Type``, in ``inventory`` or in any inventory.
 
-        Field and inventory names are compared without regard to case.
+        A field counts as filled when the adapter maps it, a field it belongs to (``WindowsFeatures`` fills
+        ``WindowsFeatures.Name``), or a field within it (``OS.Type`` fills ``OS``). Names are compared without regard
+        to case.
         """
         wanted = field_name.casefold()
         return any(
-            wanted in (name.casefold() for name in names)
+            _related_fields(wanted, name.casefold())
             for kind, names in self.mappings.items()
             if inventory is None or kind.casefold() == inventory.casefold()
+            for name in names
         )
 
     @classmethod
@@ -519,6 +534,73 @@ class Discovery:
             is_adapterized=bool(data.get("is_adapterized")),
             raw=data,
         )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiscoveryConnection:
+    """One connection fetching one inventory in a discovery: a row of the discovery's connections."""
+
+    id: int
+    discovery_id: int
+    connection_id: int
+    connection_name: str
+    adapter_slug: str
+    inventory: str
+    """The inventory fetched, such as ``device``."""
+    status: DiscoveryConnectionStatus
+    started_at: datetime | None
+    ended_at: datetime | None
+    duration: timedelta | None
+    queue_duration: timedelta | None
+    """How long the connection waited in the queue before it started."""
+    last_log: str | None
+    """The last error the connection logged. A connection can succeed and still log one, when some of its targets
+    failed."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def has_errors(self) -> bool:
+        """Whether the connection failed, or succeeded with an error logged."""
+        return self.status is DiscoveryConnectionStatus.ERROR or bool(self.last_log)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            discovery_id=data["discovery_id"],
+            connection_id=data["connection_id"],
+            connection_name=str(data.get("connection_name") or ""),
+            adapter_slug=str(data.get("adapter_slug") or ""),
+            inventory=str(data.get("inventory") or ""),
+            status=DiscoveryConnectionStatus(data["status"]),
+            started_at=_datetime(data.get("start_time")),
+            ended_at=_datetime(data.get("end_time")),
+            duration=_duration(data.get("duration")),
+            queue_duration=_duration(data.get("queue_duration")),
+            last_log=(data.get("last_log") or "").strip() or None,
+            raw=data,
+        )
+
+
+def _related_fields(wanted: str, mapped: str) -> bool:
+    """Whether a mapped field is the one wanted, a field it belongs to, or a field within it."""
+    return wanted == mapped or wanted.startswith(f"{mapped}.") or mapped.startswith(f"{wanted}.")
+
+
+_DURATION = re.compile(r"^(?:(?P<days>-?\d+) )?(?P<hours>\d+):(?P<minutes>\d\d):(?P<seconds>\d\d(?:\.\d+)?)$")
+
+
+def _duration(value: Any) -> timedelta | None:
+    """A duration as Django sends it, ``[DD ]HH:MM:SS[.ffffff]``."""
+    match = _DURATION.match(value) if isinstance(value, str) else None
+    if match is None:
+        return None
+    return timedelta(
+        days=int(match["days"] or 0),
+        hours=int(match["hours"]),
+        minutes=int(match["minutes"]),
+        seconds=float(match["seconds"]),
+    )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
