@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0rc13] - 2026-12-12
+
 ### Added
 
 - `Adapter.mappings`, the fields an adapter fills by inventory, and `Adapter.fills(field_name, inventory=None)`. A
@@ -219,7 +221,8 @@ Version 1.0 is a rewrite. See [Upgrading from 0.x](README.md#upgrading-from-0x) 
 
 Last release of the 0.x interface.
 
-[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc12...HEAD
+[Unreleased]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc13...HEAD
+[1.0.0rc13]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc12...v1.0.0rc13
 [1.0.0rc12]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc11...v1.0.0rc12
 [1.0.0rc11]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc10...v1.0.0rc11
 [1.0.0rc10]: https://github.com/octoxlabs/py-octoxlabs/compare/v1.0.0rc9...v1.0.0rc10
