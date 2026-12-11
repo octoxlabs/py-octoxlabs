@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Iterator, Sequence
-from typing import Any, Final
+from datetime import date, datetime
+from typing import TYPE_CHECKING, Any, Final, TypeAlias
 
 from octoxlabs._pagination import Page, iterate_pages
-from octoxlabs.exceptions import InvalidResponseError
+from octoxlabs.exceptions import BadRequestError, InvalidResponseError, UnsupportedError
 from octoxlabs.models import Activity, ActivityLevel, ActivityVerb, SystemLog
 from octoxlabs.resources._base import (
     DEFAULT_PAGE_SIZE,
@@ -18,7 +19,14 @@ from octoxlabs.resources._base import (
     expect_object,
 )
 
-__all__ = ["LOG_LEVELS", "ActivitiesResource"]
+if TYPE_CHECKING:
+    from octoxlabs._http import HTTPClient
+
+__all__ = ["LOG_LEVELS", "ActivitiesResource", "Moment"]
+
+Moment: TypeAlias = date | datetime
+"""A bound of a date range. A date alone covers the whole day: from its start as ``since``, to its end as ``until``.
+A datetime without a time zone is in the server's time zone."""
 
 VERBS_PATH: Final = "/activities/verbs"
 SYSTEM_PATH: Final = "/activities/system"
@@ -31,6 +39,10 @@ class ActivitiesResource(ModelResource[Activity]):
     path = "/activities/activities"
     parse = Activity.from_api
 
+    def __init__(self, http: HTTPClient) -> None:
+        super().__init__(http)
+        self._ranges_checked: set[str] = set()
+
     def list(
         self,
         *,
@@ -39,6 +51,8 @@ class ActivitiesResource(ModelResource[Activity]):
         level: ActivityLevel | int | None = None,
         verb: int | None = None,
         search: str | None = None,
+        since: Moment | None = None,
+        until: Moment | None = None,
         page: int = 1,
         size: int = DEFAULT_PAGE_SIZE,
     ) -> Page[Activity]:
@@ -51,8 +65,14 @@ class ActivitiesResource(ModelResource[Activity]):
             level: Only activities of this level.
             verb: Only activities of this kind; :meth:`verbs` lists them.
             search: Words that must all appear in the activity: its user, address, text or record.
+            since: Only activities from this moment on; see :data:`Moment`.
+            until: Only activities up to this moment; see :data:`Moment`.
+
+        Raises:
+            UnsupportedError: ``since`` or ``until`` is given and the server cannot filter by date.
         """
-        return self._list(page=page, size=size, params=_activity_filters(user_ids, anonymous, level, verb, search))
+        params = _activity_filters(user_ids, anonymous, level, verb, search) | self._range(self.path, since, until)
+        return self._list(page=page, size=size, params=params)
 
     def iter(
         self,
@@ -62,9 +82,12 @@ class ActivitiesResource(ModelResource[Activity]):
         level: ActivityLevel | int | None = None,
         verb: int | None = None,
         search: str | None = None,
+        since: Moment | None = None,
+        until: Moment | None = None,
         page_size: int = MAX_PAGE_SIZE,
     ) -> Iterator[Activity]:
-        return self._iter(page_size=page_size, params=_activity_filters(user_ids, anonymous, level, verb, search))
+        params = _activity_filters(user_ids, anonymous, level, verb, search) | self._range(self.path, since, until)
+        return self._iter(page_size=page_size, params=params)
 
     def get(self, activity_id: int) -> Activity:
         """An activity, with the record it was about as it was."""
@@ -85,6 +108,8 @@ class ActivitiesResource(ModelResource[Activity]):
         module: str | None = None,
         discovery_id: int | None = None,
         text: str | None = None,
+        since: Moment | None = None,
+        until: Moment | None = None,
         page: int = 1,
         size: int = DEFAULT_PAGE_SIZE,
     ) -> Page[SystemLog]:
@@ -96,9 +121,18 @@ class ActivitiesResource(ModelResource[Activity]):
             module: Only logs of this module.
             discovery_id: Only the logs of this discovery.
             text: Only logs whose message holds this phrase.
+            since: Only logs from this moment on; see :data:`Moment`.
+            until: Only logs up to this moment; see :data:`Moment`.
+
+        Raises:
+            UnsupportedError: ``since`` or ``until`` is given and the server cannot filter by date.
         """
         check_page(page, size)
-        params = _log_filters(level, source, module, discovery_id, text) | {"page": page, "size": size}
+        params = (
+            _log_filters(level, source, module, discovery_id, text)
+            | self._range(SYSTEM_PATH, since, until)
+            | {"page": page, "size": size}
+        )
         data = expect_object(self._http.get(SYSTEM_PATH, params=params), "a page")
         results = data.get("results")
         if not isinstance(results, builtins.list):
@@ -118,6 +152,8 @@ class ActivitiesResource(ModelResource[Activity]):
         module: str | None = None,
         discovery_id: int | None = None,
         text: str | None = None,
+        since: Moment | None = None,
+        until: Moment | None = None,
         page_size: int = MAX_PAGE_SIZE,
     ) -> Iterator[SystemLog]:
         """Every log the filters match, newest first. Logs of a discovery download whole with
@@ -129,6 +165,8 @@ class ActivitiesResource(ModelResource[Activity]):
                 module=module,
                 discovery_id=discovery_id,
                 text=text,
+                since=since,
+                until=until,
                 page=page,
                 size=size,
             ),
@@ -143,10 +181,39 @@ class ActivitiesResource(ModelResource[Activity]):
         module: str | None = None,
         discovery_id: int | None = None,
         text: str | None = None,
+        since: Moment | None = None,
+        until: Moment | None = None,
     ) -> None:
         """Delete the system logs the filters match; with none, every system log. They are deleted in the
-        background, after this returns."""
-        self._http.request("DELETE", SYSTEM_PATH, params=_log_filters(level, source, module, discovery_id, text))
+        background, after this returns.
+
+        Raises:
+            UnsupportedError: ``since`` or ``until`` is given and the server cannot filter by date. Nothing is
+                deleted: such a server would delete the logs of every date.
+        """
+        params = _log_filters(level, source, module, discovery_id, text) | self._range(SYSTEM_PATH, since, until)
+        self._http.request("DELETE", SYSTEM_PATH, params=params)
+
+    def _range(self, path: str, since: Moment | None, until: Moment | None) -> dict[str, Any]:
+        """The date range parameters, once the server is known to read them.
+
+        A server that does not know them ignores them and answers as if no range were given, which would list, or
+        delete, records of every date. So the first range sent to each endpoint is preceded by one with an invalid
+        bound: a server that reads the parameters refuses it.
+        """
+        params = compact(since=_moment(since), until=_moment(until))
+        if not params or path in self._ranges_checked:
+            return params
+        try:
+            self._http.get(path, params={"since": "-", "page": 1, "size": 1})
+        except BadRequestError as error:
+            if isinstance(error.body, dict) and "since" in error.body:
+                self._ranges_checked.add(path)
+                return params
+            raise
+        raise UnsupportedError(
+            f"This server cannot filter {path} by date (since, until); it needs a newer Octoxlabs version"
+        )
 
 
 def _activity_filters(
@@ -166,6 +233,14 @@ def _activity_filters(
         verb=verb,
         search=search or None,
     )
+
+
+def _moment(value: Moment | None) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, date):
+        raise TypeError(f"A date range bound must be a date or a datetime, not {type(value).__name__}")
+    return value.isoformat()
 
 
 def _log_filters(

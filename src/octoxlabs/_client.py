@@ -20,6 +20,7 @@ from octoxlabs.resources import (
     CaseRulesResource,
     CasesResource,
     CompaniesResource,
+    CompanyAdminsResource,
     ConnectionsResource,
     ConnectorsResource,
     DashboardsResource,
@@ -119,6 +120,7 @@ class OctoxLabs:
         permissions: Permissions that can be granted to groups.
         companies: Tenants of a multi-tenant installation.
         domains: Domain names of the tenants.
+        company_admins: The root company users who administer each tenant.
         system: The server's version and load, and its Elasticsearch cluster's state.
         license: The installation's license.
         discovery_schedules: When full discoveries run on their own.
@@ -180,6 +182,7 @@ class OctoxLabs:
         self.permissions = PermissionsResource(self._http)
         self.companies = CompaniesResource(self._http)
         self.domains = DomainsResource(self._http)
+        self.company_admins = CompanyAdminsResource(self._http)
         self.system = SystemResource(self._http)
         self.license = LicenseResource(self._http)
         self.discovery_schedules = DiscoverySchedulesResource(self._http)

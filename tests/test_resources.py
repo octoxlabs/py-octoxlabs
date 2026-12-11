@@ -708,3 +708,50 @@ def test_domains(api: responses.RequestsMock, client: OctoxLabs) -> None:
     assert len(list(client.domains.iter())) == 1
     assert client.domains.find("acme.example") is not None
     assert client.domains.get(3).company_id == 2
+
+
+def test_domain_writes(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    url = f"{BASE_URL}/companies/domains"
+    domain = {"id": 3, "domain": "acme.example", "tenant": 2, "is_primary": False}
+    api.post(
+        url,
+        json=domain,
+        status=201,
+        match=[matchers.json_params_matcher({"domain": "acme.example", "tenant": 2, "is_primary": False})],
+    )
+    api.patch(
+        f"{url}/3",
+        json=domain | {"domain": "acme.test"},
+        match=[matchers.json_params_matcher({"domain": "acme.test"})],
+    )
+    api.patch(f"{url}/3", json=domain | {"tenant": 4}, match=[matchers.json_params_matcher({"tenant": 4})])
+    api.delete(f"{url}/3", status=204)
+
+    assert client.domains.create(2, "acme.example").is_primary is False
+    assert client.domains.update(3, domain="acme.test").domain == "acme.test"
+    assert client.domains.update(3, company_id=4).company_id == 4
+    client.domains.delete(3)
+    with pytest.raises(ValueError, match="Nothing to change"):
+        client.domains.update(3)
+
+
+def test_company_admins(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    url = f"{BASE_URL}/companies/admins"
+    admin = {
+        "id": 7,
+        "company": 2,
+        "original_user": 5,
+        "company_name": "acme",
+        "username": "ayse",
+        "company_domain": "acme.example",
+    }
+    api.get(url, json=page([admin]), match=query_string("company=2&original_user=5&search=ay&page=1&size=100"))
+    api.get(url, json=page([admin | {"company_domain": ""}]), match=query_string("page=1&size=500"))
+    api.get(f"{url}/7", json=admin)
+
+    listed = client.company_admins.list(company_id=2, user_id=5, search="ay").items[0]
+    assert (listed.company_id, listed.company_name, listed.user_id, listed.username, listed.company_domain) == (
+        2, "acme", 5, "ayse", "acme.example",
+    )  # fmt: skip
+    assert [item.company_domain for item in client.company_admins.iter()] == [None]
+    assert client.company_admins.get(7).id == 7

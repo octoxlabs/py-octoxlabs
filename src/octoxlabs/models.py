@@ -36,6 +36,7 @@ __all__ = [
     "CaseStatus",
     "CaseTargets",
     "Company",
+    "CompanyAdmin",
     "Connection",
     "ConnectionOption",
     "ConnectionTest",
@@ -596,6 +597,33 @@ class Domain:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class CompanyAdmin:
+    """A root company user who administers a company: they switch to it from the root company as its superuser."""
+
+    id: int
+    company_id: int
+    company_name: str | None
+    user_id: int
+    """The user in the root company."""
+    username: str | None
+    company_domain: str | None
+    """The company's primary domain."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            company_id=data["company"],
+            company_name=data.get("company_name"),
+            user_id=data["original_user"],
+            username=data.get("username"),
+            company_domain=data.get("company_domain") or None,
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class User:
     """A user account of the platform (not a record of the user inventory)."""
 
@@ -972,6 +1000,9 @@ class ImportJob:
     """From 0 to 100."""
     started_at: datetime | None
     completed_at: datetime | None
+    inactive_users: int | None
+    """Users an import of users made with an API token created inactive, so that they cannot sign in until an
+    administrator activates them. ``None`` for other imports, and on servers that do not report it."""
     raw: JSON = field(default_factory=dict, repr=False, compare=False)
 
     @property
@@ -992,6 +1023,7 @@ class ImportJob:
             progress=float(data.get("progress") or 0),
             started_at=_datetime(data.get("started_at")),
             completed_at=_datetime(data.get("completed_at")),
+            inactive_users=_int(data.get("inactive_users")),
             raw=data,
         )
 

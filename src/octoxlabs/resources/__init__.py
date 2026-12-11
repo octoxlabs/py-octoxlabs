@@ -3,7 +3,7 @@
 from octoxlabs.resources.activities import LOG_LEVELS, ActivitiesResource
 from octoxlabs.resources.adapters import MASK, AdaptersResource, ConnectionsResource, ConnectorsResource
 from octoxlabs.resources.cases import CaseLabelsResource, CaseRulesResource, CasesResource, TeamsResource
-from octoxlabs.resources.companies import CompaniesResource, DomainsResource
+from octoxlabs.resources.companies import CompaniesResource, CompanyAdminsResource, DomainsResource
 from octoxlabs.resources.configurations import (
     AdvancedConfigurationResource,
     AvmResource,
@@ -42,6 +42,7 @@ __all__ = [
     "CaseRulesResource",
     "CasesResource",
     "CompaniesResource",
+    "CompanyAdminsResource",
     "ConnectionsResource",
     "ConnectorsResource",
     "DashboardsResource",

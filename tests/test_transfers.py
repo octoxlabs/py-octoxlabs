@@ -187,6 +187,13 @@ def test_import_status(api: responses.RequestsMock, client: OctoxLabs) -> None:
     assert job.is_finished
     assert job.started_at is not None
     assert job.completed_at is not None
+    assert job.inactive_users is None
+
+
+def test_import_status_counts_inactive_users(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(f"{STATUS_URL}/j1", json=STATUS | {"inactive_users": 2})
+
+    assert client.export_import.import_status("j1").inactive_users == 2
 
 
 def test_wait_for_an_import_that_is_queued_first(api: responses.RequestsMock, client: OctoxLabs) -> None:

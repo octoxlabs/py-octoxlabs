@@ -219,7 +219,7 @@ octox.device_relations.delete(relation.id)
 | `octox.connections` | `list`, `iter`, `get`, `create`, `update`, `replace`, `set_enabled`, `delete`, `test`, `test_many`, `test_job`, `wait_test_job` |
 | `octox.connectors`  | `list`, `iter`, `get`, `create`, `update`, `delete`, `test`        |
 | `octox.discoveries` | `list`, `iter`, `get`, `last`, `start`, `wait`, `download_logs`, `download_logs_to` |
-| `octox.activities`  | `list`, `iter`, `get`, `verbs`, `system_logs`, `iter_system_logs`, `clear_system_logs` |
+| `octox.activities`  | `list`, `iter`, `get`, `verbs`, `system_logs`, `iter_system_logs`, `clear_system_logs`; all take `since` and `until` |
 | `octox.queries`     | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.tags`        | `list`, `iter`, `get`, `find(name)`, `attach`, `detach`, `update`, `delete` |
 | `octox.device_relations` | `list`, `iter`, `get`, `find(hostname)`, `create`, `update`, `delete`, `delete_many` |
@@ -230,7 +230,8 @@ octox.device_relations.delete(relation.id)
 | `octox.groups`      | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.permissions` | `list`, `iter`                                                     |
 | `octox.companies`   | `list`, `iter`, `get`, `find(name)`                                |
-| `octox.domains`     | `list`, `iter`, `get`, `find(domain)`                              |
+| `octox.domains`     | `list`, `iter`, `get`, `find(domain)`, `create`, `update`, `delete` |
+| `octox.company_admins` | `list`, `iter`, `get`                                           |
 | `octox.system`      | `info`                                                             |
 | `octox.license`     | `get`, `apply`                                                     |
 | `octox.discovery_schedules` | `list`, `iter`, `get`, `create`, `update`, `delete`        |
@@ -262,11 +263,12 @@ for result in octox.connections.wait_test_job(job.id).results:
     print(result.connection_name, result.ok, result.message)
 ```
 
-`users`, `groups` and `permissions` manage the platform's user accounts, not the user inventory. `companies` and
-`domains` list tenants and are available only on the root company's address.
+`users`, `groups` and `permissions` manage the platform's user accounts, not the user inventory. `companies`,
+`domains` and `company_admins` are available only on the root company's address.
 
 Some actions need a browser session, whatever the token's role, and are left to the web interface: changing
-companies, domains and the LDAP configuration, and in user management, creating active users or administrators,
+companies, making a domain primary and renaming or moving a primary domain, adding and removing company admins,
+changing the LDAP configuration, and in user management, creating active users or administrators,
 activating users, setting passwords, changing the username, email or OTP of a user, and deactivating or deleting the
 token's own user. Users created with a token start inactive. The server refuses these actions with a
 `PermissionDeniedError` whose `code` is `"session_only"`.

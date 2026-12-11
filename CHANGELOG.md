@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `octox.domains.create()`, `update()` and `delete()`: serve a company on another domain name, rename a domain or
+  move it to another company, and remove it. Making a domain primary needs a browser session.
+- `octox.company_admins`: the root company users who administer each company, filtered by company or user.
+- `since` and `until` on `activities.list()`, `iter()`, `system_logs()`, `iter_system_logs()` and
+  `clear_system_logs()`: a date covers the whole day. On a server that cannot filter by date they raise
+  `UnsupportedError` instead of listing, or deleting, records of every date.
+- `ImportJob.inactive_users`: the users an import made with an API token created inactive.
+
 ## [1.0.0rc11] - 2026-12-10
 
 ### Added
