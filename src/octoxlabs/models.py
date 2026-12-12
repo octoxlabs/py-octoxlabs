@@ -782,7 +782,9 @@ class CurrentUser:
     """The adapters whose data the user can see, unless ``all_adapters`` is set."""
     all_adapters: bool
     company_schema: str | None
-    """The internal name of the user's company (tenant)."""
+    """The internal name of the user's company (tenant), as ``public`` for the root company. Not for people."""
+    company_name: str | None = None
+    """The name of the user's company. ``None`` on a server older than this field."""
     raw: JSON = field(default_factory=dict, repr=False, compare=False)
 
     @property
@@ -806,6 +808,7 @@ class CurrentUser:
             adapters=_str_list(data.get("adapters")),
             all_adapters=bool(data.get("all_adapters")),
             company_schema=data.get("company_schema"),
+            company_name=data.get("company_name") or None,
             raw=data,
         )
 

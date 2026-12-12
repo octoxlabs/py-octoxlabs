@@ -73,6 +73,7 @@ def test_me_returns_the_token_owner(api: responses.RequestsMock, client: OctoxLa
             "adapters": ["aws-eks"],
             "all_adapters": False,
             "company_schema": "public",
+            "company_name": "Example Corp",
         },
     )
 
@@ -80,12 +81,19 @@ def test_me_returns_the_token_owner(api: responses.RequestsMock, client: OctoxLa
 
     assert (me.id, me.username, me.full_name, me.role) == (7, "ci-bot", "CI Bot", "auditor")
     assert me.groups == [NamedRef(id=2, name="Readers")]
-    assert (me.permissions, me.adapters, me.all_adapters, me.company_schema) == (
+    assert (me.permissions, me.adapters, me.all_adapters, me.company_schema, me.company_name) == (
         ["adapters.view_adapter"],
         ["aws-eks"],
         False,
         "public",
+        "Example Corp",
     )
+
+
+def test_me_on_a_server_without_the_company_name(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.get(f"{BASE_URL}/api/me", json={"id": 7, "username": "ci-bot", "company_schema": "public"})
+
+    assert client.me().company_name is None
 
 
 def test_me_rejects_a_body_that_is_not_an_object(api: responses.RequestsMock, client: OctoxLabs) -> None:
