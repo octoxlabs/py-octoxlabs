@@ -3,6 +3,7 @@
 from octoxlabs.resources.activities import LOG_LEVELS, ActivitiesResource
 from octoxlabs.resources.adapters import MASK, AdaptersResource, ConnectionsResource, ConnectorsResource
 from octoxlabs.resources.cases import CaseLabelsResource, CaseRulesResource, CasesResource, TeamsResource
+from octoxlabs.resources.charts import CHART_TYPES, ChartsResource, WidgetsResource
 from octoxlabs.resources.companies import CompaniesResource, CompanyAdminsResource, DomainsResource
 from octoxlabs.resources.configurations import (
     AdvancedConfigurationResource,
@@ -31,6 +32,7 @@ from octoxlabs.resources.transfers import EXPORT_TYPES, ExportImportResource
 from octoxlabs.resources.users import GroupsResource, PermissionsResource, Role, UsersResource
 
 __all__ = [
+    "CHART_TYPES",
     "EXPORT_TYPES",
     "LOG_LEVELS",
     "MASK",
@@ -41,6 +43,7 @@ __all__ = [
     "CaseLabelsResource",
     "CaseRulesResource",
     "CasesResource",
+    "ChartsResource",
     "CompaniesResource",
     "CompanyAdminsResource",
     "ConnectionsResource",
@@ -72,4 +75,5 @@ __all__ = [
     "TagsResource",
     "TeamsResource",
     "UsersResource",
+    "WidgetsResource",
 ]

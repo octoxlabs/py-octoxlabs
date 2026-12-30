@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-31
+
+### Added
+
+- `octox.charts`: `get`, `create`, `update` and `delete` the charts of dashboards. A chart shows either rows, given as
+  `ChartRow`s, or the values of a field with `group_by_field`. `update()` changes only what it is given: the API
+  replaces a chart's content whole, so it reads the chart and sends the rest back. Charts on an inventory's page
+  cannot be changed.
+- `octox.widgets`: `get`, `create`, `update` and `delete` the widgets of dashboards, and `options(slug)`, the options
+  a type of widget takes.
+- `discoveries.steps(discovery_id, status=None)`: the operations that build the inventories once the connections are
+  fetched, a `DiscoveryStep` each, with its status, duration and time in the queue.
+- `octox.inventory.products` and `Inventory.PRODUCT`: the Internal Products inventory. Saved queries, tags and reports
+  of it now have their `inventory` set instead of `None`.
+
 ## [1.1.0] - 2026-12-12
 
 ### Added

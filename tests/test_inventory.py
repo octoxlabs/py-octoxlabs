@@ -229,6 +229,13 @@ def test_set_columns_sends_the_inventorys_list(api: responses.RequestsMock, clie
     assert client.inventory.cryptographies.set_columns(["Name", "Algorithm", "Name"]) == ["Name", "Algorithm"]
 
 
+def test_products(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(f"{BASE_URL}/products/products", json={"count": 1, "results": [{"Product": "nginx"}]})
+
+    assert list(client.inventory.products.search("Vendor = F5")) == [{"Product": "nginx"}]
+    assert client.inventory["product"] is client.inventory.products
+
+
 def test_set_columns_needs_a_field(client: OctoxLabs) -> None:
     with pytest.raises(ValueError, match="give at least one field"):
         client.inventory.devices.set_columns([])

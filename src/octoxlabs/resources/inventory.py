@@ -39,6 +39,7 @@ _PATHS: Final[dict[Inventory, str]] = {
     Inventory.WEBAPP: "/webapps/webapps",
     Inventory.DATA: "/datas/datas",
     Inventory.CRYPTOGRAPHY: "/cryptographies/cryptographies",
+    Inventory.PRODUCT: "/products/products",
 }
 
 
@@ -314,6 +315,7 @@ class InventoryNamespace:
         self.webapps = self._resources[Inventory.WEBAPP]
         self.data = self._resources[Inventory.DATA]
         self.cryptographies = self._resources[Inventory.CRYPTOGRAPHY]
+        self.products = self._resources[Inventory.PRODUCT]
 
     def __getitem__(self, inventory: Inventory | str) -> InventoryResource:
         """The inventory with this name, such as ``"device"``.

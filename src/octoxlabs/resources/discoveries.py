@@ -9,7 +9,14 @@ from typing import IO, Any, Final
 from octoxlabs import _files
 from octoxlabs._pagination import Page
 from octoxlabs._waiting import wait_until
-from octoxlabs.models import Discovery, DiscoveryConnection, DiscoveryConnectionStatus, DiscoveryStatus
+from octoxlabs.models import (
+    Discovery,
+    DiscoveryConnection,
+    DiscoveryConnectionStatus,
+    DiscoveryStatus,
+    DiscoveryStep,
+    DiscoveryStepStatus,
+)
 from octoxlabs.resources._base import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -28,6 +35,11 @@ LOGS_PATH: Final = "/discoveries/download"
 class _DiscoveryConnections(ModelResource[DiscoveryConnection]):
     path = "/discoveries/connections"
     parse = DiscoveryConnection.from_api
+
+
+class _DiscoverySteps(ModelResource[DiscoveryStep]):
+    path = "/discoveries/steps"
+    parse = DiscoveryStep.from_api
 
 
 class DiscoveriesResource(ModelResource[Discovery]):
@@ -86,6 +98,19 @@ class DiscoveriesResource(ModelResource[Discovery]):
             discovery_id=discovery_id, status=int(status) if status is not None else None, inventory=inventory
         )
         return list(_DiscoveryConnections(self._http)._iter(page_size=MAX_PAGE_SIZE, params=params))
+
+    def steps(self, discovery_id: int, *, status: DiscoveryStepStatus | None = None) -> builtins.list[DiscoveryStep]:
+        """The operations that follow the fetching of a discovery's connections, in the order they were queued.
+
+        The list is empty until the connections are fetched. An operation that runs several times, such as
+        ``refresh_indexes``, has a step for each run.
+
+        Args:
+            status: Only steps in this status.
+        """
+        params = compact(discovery_id=discovery_id, status=int(status) if status is not None else None)
+        steps = _DiscoverySteps(self._http)._iter(page_size=MAX_PAGE_SIZE, params=params)
+        return sorted(steps, key=lambda step: step.id)
 
     def last(self) -> Discovery | None:
         """The most recent discovery that has started, in any status; ``None`` when there is none.
