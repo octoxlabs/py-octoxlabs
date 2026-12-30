@@ -4,8 +4,10 @@ from collections.abc import Iterator, Sequence
 from typing import Any
 
 from octoxlabs._pagination import Page
+from octoxlabs.exceptions import OctoxLabsError
 from octoxlabs.models import Inventory, Query
 from octoxlabs.resources._base import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, ModelResource, bool_param, compact
+from octoxlabs.resources.query_folders import QueryFoldersResource
 
 __all__ = ["QueriesResource"]
 
@@ -62,13 +64,20 @@ class QueriesResource(ModelResource[Query]):
         description: str | None = None,
         is_public: bool = True,
         tag_ids: Sequence[int] | None = None,
+        folder_id: str | None = None,
     ) -> Query:
         """Save a query.
 
+        Args:
+            folder_id: The folder to put it in, one of the same inventory; see ``octox.query_folders``. The API saves
+                every query at the root, so this takes a second request. When that one fails, the query stays saved
+                at the root, and a note on the exception gives its id.
+
         Raises:
-            BadRequestError: The query text is not valid, or a tag belongs to another inventory.
+            BadRequestError: The query text is not valid, a tag belongs to another inventory, or the folder does not
+                exist or is of another inventory.
         """
-        return self._create(
+        query = self._create(
             compact(
                 name=name,
                 text=text,
@@ -78,6 +87,13 @@ class QueriesResource(ModelResource[Query]):
                 tag=list(tag_ids) if tag_ids is not None else None,
             )
         )
+        if folder_id is not None:
+            try:
+                QueryFoldersResource(self._http).move(folder_id, query_ids=[query.id])
+            except OctoxLabsError as error:
+                error.add_note(f"The query was saved as {query.id}, but it is at the root, not in folder {folder_id}.")
+                raise
+        return query
 
     def update(
         self,

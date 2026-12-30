@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-31
+
+### Added
+
+- `octox.query_folders`: the folders of saved queries. `list`, `walk` (every folder with its path), `find(path)`,
+  `contents`, `queries`, `create`, `rename`, `move`, `deletion` (what deleting a folder would take with it) and
+  `delete`. Deleting a folder deletes the folders and queries in it.
+- `queries.create(folder_id=...)` puts the new query in a folder.
+
 ## [1.2.0] - 2026-12-31
 
 ### Added

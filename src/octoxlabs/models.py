@@ -70,6 +70,8 @@ __all__ = [
     "OwnerSource",
     "Permission",
     "Query",
+    "QueryFolder",
+    "QueryFolderDeletion",
     "Report",
     "ReportItem",
     "ReportSchedule",
@@ -689,6 +691,63 @@ class Query:
             owner=data.get("user_full_name"),
             created_at=_datetime(data.get("created_at")),
             updated_at=_datetime(data.get("updated_at")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class QueryFolder:
+    """A folder of saved queries."""
+
+    id: str
+    name: str
+    inventory: Inventory | None
+    """The inventory of the queries it holds; ``None`` for one this SDK version does not know."""
+    parent_id: str | None
+    """The folder it is in; ``None`` at the root."""
+    folder_count: int
+    """How many folders are directly in it. Zero in what create and rename return."""
+    query_count: int
+    """How many queries are directly in it, private ones of others included. Zero in what create and rename return."""
+    created_by: str | None
+    """Full name of the user who created it. Not returned by create and rename."""
+    created_at: datetime | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=str(data["id"]),
+            name=data["name"],
+            inventory=Inventory.from_query_type(data.get("type", Inventory.DEVICE.query_type)),
+            parent_id=data.get("parent"),
+            folder_count=int(data.get("folder_count") or 0),
+            query_count=int(data.get("item_count") or 0),
+            created_by=data.get("created_by_full_name") or None,
+            created_at=_datetime(data.get("created_at")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class QueryFolderDeletion:
+    """What goes when a folder of saved queries is deleted."""
+
+    folders: list[JSON]
+    """The folders in it, at any depth, each with its ``id`` and ``name``."""
+    queries: list[JSON]
+    """The queries in it and in those folders, each with its ``id``, ``name`` and ``folder_path``."""
+    affected: dict[str, list[JSON]]
+    """What uses those queries and stays without them, by kind; kinds with nothing are left out."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        deleted = data.get("deleted") or {}
+        return cls(
+            folders=list(deleted.get("folders") or []),
+            queries=list(deleted.get("queries") or []),
+            affected={kind: list(items) for kind, items in (data.get("affected") or {}).items() if items},
             raw=data,
         )
 

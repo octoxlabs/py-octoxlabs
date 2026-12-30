@@ -41,6 +41,7 @@ from octoxlabs.resources import (
     OwnerSourcesResource,
     PermissionsResource,
     QueriesResource,
+    QueryFoldersResource,
     ReportSchedulesResource,
     ReportsResource,
     SmtpResource,
@@ -112,6 +113,7 @@ class OctoxLabs:
         connectors: The services that run adapters and fetch their data.
         discoveries: Discovery runs.
         queries: Saved queries.
+        query_folders: Folders of saved queries.
         tags: Tags of inventory records.
         notes: Notes of inventory records.
         device_relations: Devices that discoveries merge into one.
@@ -176,6 +178,7 @@ class OctoxLabs:
         self.discoveries = DiscoveriesResource(self._http)
         self.activities = ActivitiesResource(self._http)
         self.queries = QueriesResource(self._http)
+        self.query_folders = QueryFoldersResource(self._http)
         self.tags = TagsResource(self._http)
         self.notes = NotesResource(self._http)
         self.device_relations = DeviceRelationsResource(self._http)
