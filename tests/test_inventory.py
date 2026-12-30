@@ -17,7 +17,7 @@ DEVICES_URL = f"{BASE_URL}/devices/devices"
 
 def body(**fields: Any) -> list[Callable[..., Any]]:
     """Match a search request body: the defaults the SDK always sends, overridden by ``fields``."""
-    expected = {"query": "", "fields": None, "ordering": [], "index_id": None} | fields
+    expected: dict[str, Any] = {"query": "", "fields": None, "ordering": [], "index_id": None} | fields
     return [matchers.json_params_matcher(expected)]
 
 
