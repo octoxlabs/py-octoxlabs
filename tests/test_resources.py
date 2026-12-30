@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -10,7 +11,13 @@ import responses
 from responses import matchers
 
 from octoxlabs import BadRequestError, InvalidResponseError, OctoxLabs, WaitTimeoutError
-from octoxlabs.models import AdapterStatus, DiscoveryConnectionStatus, DiscoveryStatus, Inventory
+from octoxlabs.models import (
+    AdapterStatus,
+    DiscoveryConnectionStatus,
+    DiscoveryStatus,
+    DiscoveryStepStatus,
+    Inventory,
+)
 from tests.conftest import BASE_URL
 
 
@@ -305,6 +312,30 @@ def test_last_discovery(api: responses.RequestsMock, client: OctoxLabs) -> None:
 
     assert last is not None
     assert last.status is DiscoveryStatus.RUNNING
+
+
+def test_discovery_steps(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    url = f"{BASE_URL}/discoveries/steps"
+    done = {
+        "id": 31,
+        "discovery_id": 7,
+        "step": "refresh_indexes",
+        "status": 2,
+        "start_time": "2026-12-30T15:15:10+03:00",
+        "end_time": "2026-12-30T15:15:12+03:00",
+        "duration": "00:00:02",
+        "queue_duration": "00:01:00.500000",
+    }
+    queued = {"id": 32, "discovery_id": 7, "step": "run_case_rules", "status": 4, "duration": None}
+    api.get(url, json=page([queued, done]), match=query_string("discovery_id=7&page=1&size=500"))
+    api.get(url, json=page([]), match=query_string("discovery_id=7&status=3&page=1&size=500"))
+
+    first, second = client.discoveries.steps(7)
+
+    assert (first.name, first.status) == ("refresh_indexes", DiscoveryStepStatus.DONE)
+    assert (first.duration, first.queue_duration) == (timedelta(seconds=2), timedelta(seconds=60.5))
+    assert (second.status, second.started_at, second.duration) == (DiscoveryStepStatus.QUEUED, None, None)
+    assert client.discoveries.steps(7, status=DiscoveryStepStatus.ERROR) == []
 
 
 def test_last_discovery_is_none_without_discoveries(api: responses.RequestsMock, client: OctoxLabs) -> None:

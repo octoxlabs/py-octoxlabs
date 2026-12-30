@@ -8,14 +8,13 @@ from octoxlabs._pagination import Page, iterate_pages
 from octoxlabs.exceptions import InvalidResponseError
 from octoxlabs.models import Dashboard, DashboardData
 from octoxlabs.resources._base import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, ModelResource, compact, expect_object
+from octoxlabs.resources.charts import CHARTS_PATH, WIDGETS_PATH
 
 if TYPE_CHECKING:
     from octoxlabs.models import JSON
 
 __all__ = ["DashboardsResource"]
 
-CHARTS_PATH: Final = "/dashboards/charts"
-WIDGETS_PATH: Final = "/widgets/widgets"
 SNAPSHOTS_PATH: Final = "/dashboards/discovery-data"
 
 

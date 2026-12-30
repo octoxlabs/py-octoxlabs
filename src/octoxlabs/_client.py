@@ -19,6 +19,7 @@ from octoxlabs.resources import (
     CaseLabelsResource,
     CaseRulesResource,
     CasesResource,
+    ChartsResource,
     CompaniesResource,
     CompanyAdminsResource,
     ConnectionsResource,
@@ -48,6 +49,7 @@ from octoxlabs.resources import (
     TagsResource,
     TeamsResource,
     UsersResource,
+    WidgetsResource,
 )
 from octoxlabs.resources._base import expect_object
 from octoxlabs.token_cache import TokenCache
@@ -115,6 +117,8 @@ class OctoxLabs:
         device_relations: Devices that discoveries merge into one.
         merge_recommendations: Devices that may be one device, as discoveries suggest them.
         dashboards: Dashboards.
+        charts: Charts of dashboards: create, change and delete them.
+        widgets: Widgets of dashboards: create, change and delete them, and see the options of each type.
         users: User accounts of the platform.
         groups: User groups.
         permissions: Permissions that can be granted to groups.
@@ -177,6 +181,8 @@ class OctoxLabs:
         self.device_relations = DeviceRelationsResource(self._http)
         self.merge_recommendations = MergeRecommendationsResource(self._http)
         self.dashboards = DashboardsResource(self._http)
+        self.charts = ChartsResource(self._http)
+        self.widgets = WidgetsResource(self._http)
         self.users = UsersResource(self._http)
         self.groups = GroupsResource(self._http)
         self.permissions = PermissionsResource(self._http)

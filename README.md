@@ -119,6 +119,7 @@ Each asset inventory is a resource under `octox.inventory`:
 | `certificates`    | `certificate`   | `webapps`        | `webapp`       |
 | `services`        | `service`       | `data`           | `data`         |
 | `source_codes`    | `source_code`   | `cryptographies` | `cryptography` |
+| `products`        | `product`       |                  |                |
 
 Reach one by attribute, `octox.inventory.devices`, or by name, `octox.inventory["device"]`.
 
@@ -218,7 +219,7 @@ octox.device_relations.delete(relation.id)
 | `octox.adapters`    | `list`, `iter`, `get`, `find(slug)`, `options`                     |
 | `octox.connections` | `list`, `iter`, `get`, `create`, `update`, `replace`, `set_enabled`, `delete`, `test`, `test_many`, `test_job`, `wait_test_job` |
 | `octox.connectors`  | `list`, `iter`, `get`, `create`, `update`, `delete`, `test`        |
-| `octox.discoveries` | `list`, `iter`, `get`, `last`, `start`, `wait`, `download_logs`, `download_logs_to` |
+| `octox.discoveries` | `list`, `iter`, `get`, `last`, `connections`, `steps`, `start`, `wait`, `download_logs`, `download_logs_to` |
 | `octox.activities`  | `list`, `iter`, `get`, `verbs`, `system_logs`, `iter_system_logs`, `clear_system_logs`; all take `since` and `until` |
 | `octox.queries`     | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.tags`        | `list`, `iter`, `get`, `find(name)`, `attach`, `detach`, `update`, `delete` |
@@ -226,6 +227,8 @@ octox.device_relations.delete(relation.id)
 | `octox.merge_recommendations` | `list`, `iter`, `find(id)`, `merge` |
 | `octox.notes`       | `list`, `iter`, `get`, `of(asset_id)`, `set`, `delete`             |
 | `octox.dashboards`  | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`, `charts`, `widgets`, `data` |
+| `octox.charts`      | `get`, `create`, `update`, `delete`                                |
+| `octox.widgets`     | `get`, `create`, `update`, `delete`, `options(slug)`               |
 | `octox.users`       | `list`, `iter`, `get`, `find(username)`, `create`, `update`, `delete` |
 | `octox.groups`      | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
 | `octox.permissions` | `list`, `iter`                                                     |
@@ -363,6 +366,25 @@ for chart in data.charts:
 before = octox.dashboards.data(2, discovery_id=150)  # as saved when discovery 150 finished
 ```
 
+Charts and widgets are created, changed and deleted by id. A chart shows either rows, which count saved queries, or the
+values of a field; the server finds a free place on the dashboard for a new one:
+
+```python
+from octoxlabs.models import ChartRow
+
+chart = octox.charts.create(
+    2, name="Coverage", chart_type="bar", rows=[ChartRow(query_id="68d3dcf0-d6fd", label="EDR", color="#4b7bec")]
+)
+octox.charts.create(2, name="By OS", chart_type="pie", group_by_field="OS.Type")
+
+rows = [ChartRow.from_api(row) for row in chart["rows"]]
+octox.charts.update(chart["id"], rows=[*rows, ChartRow(query_id="a81be2c4-11aa", label="Antivirus")])
+
+for option in octox.widgets.options("query-trend"):
+    print(option.name, option.type, option.required, option.choices)
+octox.widgets.create(2, "query-trend", options={"benchmark_query": "68d3dcf0-d6fd", "target": 90, "query_type": 1})
+```
+
 `octox.me()` returns the user the API token belongs to, with the role, groups and permissions the token acts with.
 
 The [examples](https://github.com/octoxlabs/py-octoxlabs/tree/main/examples) folder has scripts to start from: exporting
@@ -455,8 +477,7 @@ Version 1.0 is a rewrite with a new interface. The main changes:
 | `discovery_id=` / `discovery=` arguments               | `discovery_id=`                                                     |
 | `NoDiscoveryError`, `NotFound`, `CantCreate`, …        | `None` results, `NotFoundError`, `APIError` subclasses              |
 
-Charts and widgets are read with their dashboard as JSON objects. Creating and changing them will come in a later
-1.x release.
+Charts and widgets are JSON objects. Create and change them with `octox.charts` and `octox.widgets`.
 
 ## Security
 

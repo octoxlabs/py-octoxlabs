@@ -37,6 +37,8 @@ def test_unknown_status_values_do_not_break_parsing() -> None:
 def test_inventory_query_types_follow_the_platform_numbering() -> None:
     assert Inventory.DEVICE.query_type == 1
     assert Inventory.CRYPTOGRAPHY.query_type == 14
+    assert Inventory.PRODUCT.query_type == 15
+    assert Inventory.PRODUCT.report_name == "products"
     assert Inventory.from_query_type(4) is Inventory.VULNERABILITY
     assert Inventory.from_query_type(99) is None
 

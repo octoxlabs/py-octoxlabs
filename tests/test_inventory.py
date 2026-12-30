@@ -17,7 +17,7 @@ DEVICES_URL = f"{BASE_URL}/devices/devices"
 
 def body(**fields: Any) -> list[Callable[..., Any]]:
     """Match a search request body: the defaults the SDK always sends, overridden by ``fields``."""
-    expected = {"query": "", "fields": None, "ordering": [], "index_id": None} | fields
+    expected: dict[str, Any] = {"query": "", "fields": None, "ordering": [], "index_id": None} | fields
     return [matchers.json_params_matcher(expected)]
 
 
@@ -227,6 +227,13 @@ def test_set_columns_sends_the_inventorys_list(api: responses.RequestsMock, clie
     )
 
     assert client.inventory.cryptographies.set_columns(["Name", "Algorithm", "Name"]) == ["Name", "Algorithm"]
+
+
+def test_products(api: responses.RequestsMock, client: OctoxLabs) -> None:
+    api.post(f"{BASE_URL}/products/products", json={"count": 1, "results": [{"Product": "nginx"}]})
+
+    assert list(client.inventory.products.search("Vendor = F5")) == [{"Product": "nginx"}]
+    assert client.inventory["product"] is client.inventory.products
 
 
 def test_set_columns_needs_a_field(client: OctoxLabs) -> None:

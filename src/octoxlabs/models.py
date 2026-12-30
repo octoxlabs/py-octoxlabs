@@ -36,6 +36,7 @@ __all__ = [
     "CaseRule",
     "CaseStatus",
     "CaseTargets",
+    "ChartRow",
     "Company",
     "CompanyAdmin",
     "Connection",
@@ -52,6 +53,8 @@ __all__ = [
     "DiscoveryConnectionStatus",
     "DiscoverySchedule",
     "DiscoveryStatus",
+    "DiscoveryStep",
+    "DiscoveryStepStatus",
     "Domain",
     "FieldInfo",
     "Group",
@@ -78,6 +81,7 @@ __all__ = [
     "Tag",
     "Team",
     "User",
+    "WidgetOption",
 ]
 
 JSON = dict[str, Any]
@@ -134,6 +138,15 @@ class DiscoveryConnectionStatus(_OpenIntEnum):
     QUEUED = 4
 
 
+class DiscoveryStepStatus(_OpenIntEnum):
+    """How far one of a discovery's operations is."""
+
+    IN_PROGRESS = 1
+    DONE = 2
+    ERROR = 3
+    QUEUED = 4
+
+
 class Inventory(StrEnum):
     """An asset inventory. The values are the names the platform uses for saved query types."""
 
@@ -151,6 +164,7 @@ class Inventory(StrEnum):
     WEBAPP = "webapp"
     DATA = "data"
     CRYPTOGRAPHY = "cryptography"
+    PRODUCT = "product"
 
     @property
     def query_type(self) -> int:
@@ -582,6 +596,37 @@ class DiscoveryConnection:
         )
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiscoveryStep:
+    """One of the operations that build the inventories once a discovery's connections are fetched."""
+
+    id: int
+    discovery_id: int
+    name: str
+    """The operation, such as ``run_case_rules``. A discovery runs some operations several times."""
+    status: DiscoveryStepStatus
+    started_at: datetime | None
+    ended_at: datetime | None
+    duration: timedelta | None
+    queue_duration: timedelta | None
+    """How long the step waited in the queue before it started."""
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        return cls(
+            id=data["id"],
+            discovery_id=data["discovery_id"],
+            name=str(data.get("step") or ""),
+            status=DiscoveryStepStatus(data["status"]),
+            started_at=_datetime(data.get("start_time")),
+            ended_at=_datetime(data.get("end_time")),
+            duration=_duration(data.get("duration")),
+            queue_duration=_duration(data.get("queue_duration")),
+            raw=data,
+        )
+
+
 def _related_fields(wanted: str, mapped: str) -> bool:
     """Whether a mapped field is the one wanted, a field it belongs to, or a field within it."""
     return wanted == mapped or wanted.startswith(f"{mapped}.") or mapped.startswith(f"{wanted}.")
@@ -914,6 +959,53 @@ class DashboardData:
     widgets: list[JSON]
     discovery_id: int | None
     """The discovery the data was saved for; ``None`` for the data of the most recent discovery."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChartRow:
+    """A row of a chart: how many records a saved query matches, under a label."""
+
+    query_id: str
+    label: str
+    color: str | None = None
+    """A CSS color, such as ``#4b7bec``; the server's grey when ``None``."""
+    id: int | None = None
+    """The row's id in the chart it was read from; ``None`` for a new row."""
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        """A row as a chart's ``rows`` hold it."""
+        return cls(query_id=str(data["query"]), label=data["label"], color=data.get("color"), id=data["id"])
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WidgetOption:
+    """An option a type of widget takes."""
+
+    name: str
+    label: str
+    type: str
+    """The type of its value, such as ``query`` (a saved query's id), ``int``, ``bool`` or ``char``."""
+    required: bool
+    default: Any
+    choices: list[Any] | None
+    """The values it can have; ``None`` when any value of its type will do."""
+    help_text: str | None
+    raw: JSON = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_api(cls, data: JSON) -> Self:
+        choices = data.get("select_options")
+        return cls(
+            name=data["name"],
+            label=data.get("label") or data["name"],
+            type=str(data.get("type") or ""),
+            required=bool(data.get("required")),
+            default=data.get("default"),
+            choices=list(choices) if isinstance(choices, list) else None,
+            help_text=data.get("help_text") or None,
+            raw=data,
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
