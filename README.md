@@ -222,6 +222,7 @@ octox.device_relations.delete(relation.id)
 | `octox.discoveries` | `list`, `iter`, `get`, `last`, `connections`, `steps`, `start`, `wait`, `download_logs`, `download_logs_to` |
 | `octox.activities`  | `list`, `iter`, `get`, `verbs`, `system_logs`, `iter_system_logs`, `clear_system_logs`; all take `since` and `until` |
 | `octox.queries`     | `list`, `iter`, `get`, `find(name)`, `create`, `update`, `delete`  |
+| `octox.query_folders` | `list`, `walk`, `find(path)`, `contents`, `queries`, `create`, `rename`, `move`, `deletion`, `delete` |
 | `octox.tags`        | `list`, `iter`, `get`, `find(name)`, `attach`, `detach`, `update`, `delete` |
 | `octox.device_relations` | `list`, `iter`, `get`, `find(hostname)`, `create`, `update`, `delete`, `delete_many` |
 | `octox.merge_recommendations` | `list`, `iter`, `find(id)`, `merge` |
@@ -341,6 +342,21 @@ octox.cases.update("OCM-12", status=CaseStatus.VERIFICATION)
 A vulnerability source (`inventory="vulnerability"`) tracks the devices the vulnerabilities are on, one item per
 vulnerability and device; `cases.preview()` counts them without creating anything. Descriptions and comments are
 HTML limited to paragraphs, headings, lists, links, emphasis and code.
+
+Saved queries can be kept in folders, each for the queries of one inventory:
+
+```python
+folder = octox.query_folders.find("Security/EDR", inventory="device")
+if folder is None:
+    security = octox.query_folders.create("Security", inventory="device")
+    folder = octox.query_folders.create("EDR", inventory="device", parent_id=security.id)
+
+query = octox.queries.create(name="No EDR", text="NOT Adapters = crowdstrike", folder_id=folder.id)
+octox.query_folders.move(None, query_ids=[query.id])  # back to the root
+
+going = octox.query_folders.deletion(folder.id)  # deleting a folder deletes the folders and queries in it
+print(len(going.folders), len(going.queries), going.affected)
+```
 
 Reports are made in the background, then downloaded as a zip of their files:
 
